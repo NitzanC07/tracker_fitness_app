@@ -795,12 +795,12 @@ function Summary({ state, setState, showToast, cloud }) {
           );
         })}
         {chartData.length > 1 && (
-          <polyline fill="none" stroke="#00a884" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
+          <polyline fill="none" stroke="#4a2f66" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
             points={chartData.map((item, index) => `${x(index).toFixed(1)},${y(item.weight).toFixed(1)}`).join(' ')} />
         )}
         {chartData.map((item, index) => (
           <g key={item.id}>
-            <circle cx={x(index)} cy={y(item.weight)} r="4.5" fill="#fff" stroke="#00a884" strokeWidth="2.5" />
+            <circle cx={x(index)} cy={y(item.weight)} r="4.5" fill="#fff" stroke="#4a2f66" strokeWidth="2.5" />
             <text x={x(index)} y={height - 6} textAnchor="middle" fill="#64748b" fontSize="9">{formatDateShort(item.date)}</text>
           </g>
         ))}
