@@ -79,6 +79,61 @@
       white-space: nowrap;
     }
 
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .logout-btn {
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      border-radius: 999px;
+      padding: 6px 9px;
+      font-family: inherit;
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .login-page {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .login-card {
+      width: min(100%, 420px);
+      margin: 0;
+      padding: 24px;
+    }
+
+    .login-title {
+      margin: 0 0 4px;
+      text-align: center;
+      font-size: 1.35rem;
+    }
+
+    .login-subtitle {
+      margin: 0 0 20px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.86rem;
+    }
+
+    .login-error {
+      margin-bottom: 14px;
+      border-radius: 10px;
+      background: var(--danger-light);
+      color: var(--danger);
+      padding: 10px 12px;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+
     /* Main Container */
     .container {
       max-width: 600px;
