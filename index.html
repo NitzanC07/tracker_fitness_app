@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>מעקב כושר ותזונה אישי</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+
+  <!-- Header -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div>
+        <h1 class="app-title" id="headerTitle">מעקב כושר ותזונה</h1>
+        <p class="app-subtitle" id="headerDate"></p>
+      </div>
+      <span class="goal-badge" id="headerGoalBadge">עלייה במסת שריר</span>
+    </div>
+  </header>
+
+  <!-- Toast Message -->
+  <div id="toast" class="toast"></div>
+
+  <!-- Main Content -->
+  <main class="container">
+
+    <!-- ==================== TAB 1: WORKOUTS ==================== -->
+    <section id="tab-workouts" class="tab-panel active">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">תיעוד אימון חדש</h2>
+        </div>
+
+        <!-- Strength vs Cardio -->
+        <div class="segmented">
+          <button type="button" id="btnTypeStrength" class="seg-btn active" onclick="setWorkoutMode('strength')">💪 אימון כוח</button>
+          <button type="button" id="btnTypeCardio" class="seg-btn" onclick="setWorkoutMode('cardio')">🏃 אירובי</button>
+        </div>
+
+        <!-- Strength Form -->
+        <div id="strengthForm">
+          <label class="form-label">מיקום האימון</label>
+          <div class="pill-row">
+            <button type="button" class="pill-btn active" data-loc="חדר כושר" onclick="setLocation('חדר כושר')">חדר כושר</button>
+            <button type="button" class="pill-btn" data-loc="בית" onclick="setLocation('בית')">בית</button>
+            <button type="button" class="pill-btn" data-loc="בחוץ" onclick="setLocation('בחוץ')">בחוץ</button>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="exName">שם התרגיל</label>
+            <input id="exName" type="text" class="input" placeholder="לדוגמה: סקוואט, מתח, פלאנק..." />
+          </div>
+
+          <label class="form-label">אופן מדידה</label>
+          <div class="segmented" style="margin-bottom: 12px;">
+            <button type="button" id="btnUnitWeight" class="seg-btn active" onclick="setExerciseUnit('weight')">משקל (ק״ג)</button>
+            <button type="button" id="btnUnitTime" class="seg-btn" onclick="setExerciseUnit('time')">זמן (שניות)</button>
+          </div>
+
+          <!-- Dynamic Metrics Grid -->
+          <div id="exMetricsGrid" class="grid-3 form-group">
+            <div>
+              <label id="exValueLabel" class="form-label" for="exValue">משקל (ק״ג)</label>
+              <input id="exValue" type="number" step="0.5" min="0" class="input input-center" placeholder="20" />
+            </div>
+            <div>
+              <label class="form-label" for="exSets">סטים</label>
+              <input id="exSets" type="number" min="1" value="3" class="input input-center" placeholder="3" />
+            </div>
+            <div id="exRepsWrapper">
+              <label class="form-label" for="exReps">חזרות</label>
+              <input id="exReps" type="number" min="0" class="input input-center" placeholder="10" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="exNotes">הערה קצרה (אופציונלי)</label>
+            <input id="exNotes" type="text" class="input" placeholder="לדוגמה: מנוחה קצרה, הרגשתי חזק..." />
+          </div>
+
+          <button type="button" class="btn btn-primary btn-block" onclick="addStrengthWorkout()">+ שמור תרגיל כוח</button>
+        </div>
+
+        <!-- Cardio Form -->
+        <div id="cardioForm" class="hidden">
+          <label class="form-label">סוג פעילות</label>
+          <div class="pill-row">
+            <button type="button" class="pill-btn active" data-cardio="ריצה" onclick="setCardioType('ריצה')">ריצה</button>
+            <button type="button" class="pill-btn" data-cardio="הליכה" onclick="setCardioType('הליכה')">הליכה</button>
+            <button type="button" class="pill-btn" data-cardio="אופניים" onclick="setCardioType('אופניים')">אופניים</button>
+            <button type="button" class="pill-btn" data-cardio="אחר" onclick="setCardioType('אחר')">אחר</button>
+          </div>
+
+          <div class="grid-2 form-group">
+            <div>
+              <label class="form-label" for="cardioDistance">מרחק (ק״מ)</label>
+              <input id="cardioDistance" type="number" step="0.1" min="0" class="input input-center" placeholder="5.0" />
+            </div>
+            <div>
+              <label class="form-label" for="cardioDuration">זמן (דקות)</label>
+              <input id="cardioDuration" type="number" step="1" min="0" class="input input-center" placeholder="30" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="cardioNotes">הערות (אופציונלי)</label>
+            <input id="cardioNotes" type="text" class="input" placeholder="לדוגמה: קצב קל, דופק נוח..." />
+          </div>
+
+          <button type="button" class="btn btn-primary btn-block" onclick="addCardioWorkout()">+ שמור אימון אירובי</button>
+        </div>
+      </div>
+
+      <!-- Recent Workouts List -->
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">אימונים אחרונים</h3>
+          <span class="card-meta" id="workoutsCountLabel">0 רשומות</span>
+        </div>
+        <div id="workoutsList" class="item-list"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: NUTRITION ==================== -->
+    <section id="tab-nutrition" class="tab-panel">
+      <!-- Daily Progress -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">סיכום יומי</h2>
+          <span class="card-meta" id="todayDateLabel"></span>
+        </div>
+
+        <div class="progress-block">
+          <div class="progress-label-row">
+            <span>קלוריות</span>
+            <span><span id="calCurrent">0</span> / <span id="calTargetDisplay">2200</span> קק״ל</span>
+          </div>
+          <div class="progress-track">
+            <div id="calProgressBar" class="progress-fill fill-cal" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="progress-block" style="margin-bottom: 6px;">
+          <div class="progress-label-row">
+            <span>חלבון</span>
+            <span><span id="protCurrent">0</span> / <span id="protTargetDisplay">140</span> גרם</span>
+          </div>
+          <div class="progress-track">
+            <div id="protProgressBar" class="progress-fill fill-prot" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="mini-macros">
+          <div class="mini-macro-card">
+            <div class="mini-macro-name">פחמימות</div>
+            <div class="mini-macro-val"><span id="carbsCurrent">0</span> / <span id="carbsTargetDisplay">220</span> ג׳</div>
+            <div class="mini-track">
+              <div id="carbsProgressBar" class="progress-fill fill-carbs" style="width: 0%"></div>
+            </div>
+          </div>
+          <div class="mini-macro-card">
+            <div class="mini-macro-name">שומנים</div>
+            <div class="mini-macro-val"><span id="fatCurrent">0</span> / <span id="fatTargetDisplay">70</span> ג׳</div>
+            <div class="mini-track">
+              <div id="fatProgressBar" class="progress-fill fill-fat" style="width: 0%"></div>
+            </div>
+          </div>
+          <div class="mini-macro-card">
+            <div class="mini-macro-name">סיבים</div>
+            <div class="mini-macro-val"><span id="fiberCurrent">0</span> / <span id="fiberTargetDisplay">30</span> ג׳</div>
+            <div class="mini-track">
+              <div id="fiberProgressBar" class="progress-fill fill-fiber" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Saved Favorite Meals (Starts completely empty) -->
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">מנות קבועות</h3>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="toggleFavForm()">+ מנה קבועה חדשה</button>
+        </div>
+
+        <div id="favMealForm" class="fav-form hidden">
+          <div class="form-group">
+            <input id="favMealName" type="text" class="input" placeholder="שם המנה הקבועה" />
+          </div>
+          <div class="grid-2 form-group">
+            <div>
+              <label class="form-label">קלוריות</label>
+              <input id="favMealCal" type="number" min="0" class="input input-center" placeholder="0" />
+            </div>
+            <div>
+              <label class="form-label">חלבון (ג׳)</label>
+              <input id="favMealProt" type="number" step="0.5" min="0" class="input input-center" placeholder="0" />
+            </div>
+          </div>
+          <div class="grid-3 form-group">
+            <div>
+              <label class="form-label">פחמימות (ג׳)</label>
+              <input id="favMealCarbs" type="number" step="0.5" min="0" class="input input-center" placeholder="0" />
+            </div>
+            <div>
+              <label class="form-label">שומנים (ג׳)</label>
+              <input id="favMealFat" type="number" step="0.5" min="0" class="input input-center" placeholder="0" />
+            </div>
+            <div>
+              <label class="form-label">סיבים (ג׳)</label>
+              <input id="favMealFiber" type="number" step="0.5" min="0" class="input input-center" placeholder="0" />
+            </div>
+          </div>
+          <div class="grid-2">
+            <button type="button" class="btn btn-primary btn-sm" onclick="saveFavoriteMeal()">שמור מנה</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="toggleFavForm()">ביטול</button>
+          </div>
+        </div>
+
+        <div id="favoritesList" class="item-list"></div>
+      </div>
+
+      <!-- Quick Meal Log -->
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">הזנה מהירה</h3>
+        </div>
+        <div class="form-group">
+          <input id="quickMealName" type="text" class="input" placeholder="שם הארוחה" />
+        </div>
+        <div class="grid-2 form-group">
+          <div>
+            <label class="form-label" for="quickMealCal">קלוריות</label>
+            <input id="quickMealCal" type="number" min="0" class="input input-center" placeholder="450" />
+          </div>
+          <div>
+            <label class="form-label" for="quickMealProt">חלבון (ג׳)</label>
+            <input id="quickMealProt" type="number" step="0.5" min="0" class="input input-center" placeholder="30" />
+          </div>
+        </div>
+        <div class="grid-3 form-group">
+          <div>
+            <label class="form-label" for="quickMealCarbs">פחמימות (ג׳)</label>
+            <input id="quickMealCarbs" type="number" step="0.5" min="0" class="input input-center" placeholder="45" />
+          </div>
+          <div>
+            <label class="form-label" for="quickMealFat">שומנים (ג׳)</label>
+            <input id="quickMealFat" type="number" step="0.5" min="0" class="input input-center" placeholder="12" />
+          </div>
+          <div>
+            <label class="form-label" for="quickMealFiber">סיבים (ג׳)</label>
+            <input id="quickMealFiber" type="number" step="0.5" min="0" class="input input-center" placeholder="8" />
+          </div>
+        </div>
+        <button type="button" class="btn btn-primary btn-block" onclick="addQuickMeal()">+ הוסף ליומן של היום</button>
+      </div>
+
+      <!-- Today's Meals -->
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">הארוחות של היום</h3>
+          <span class="card-meta" id="todayMealsCount">0 ארוחות</span>
+        </div>
+        <div id="todayMealsList" class="item-list"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: WEIGHT & SUMMARY ==================== -->
+    <section id="tab-summary" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">שקילת גוף</h2>
+        </div>
+        <div class="grid-2 form-group">
+          <div>
+            <label class="form-label" for="weightInput">משקל (ק״ג)</label>
+            <input id="weightInput" type="number" step="0.1" min="20" class="input input-center" placeholder="72.5" />
+          </div>
+          <div>
+            <label class="form-label" for="weightDateInput">תאריך</label>
+            <input id="weightDateInput" type="date" class="input input-center" />
+          </div>
+        </div>
+        <button type="button" class="btn btn-primary btn-block" onclick="addWeightEntry()">+ שמור שקילה</button>
+
+        <div class="chart-box">
+          <div class="card-meta" style="margin-bottom: 4px;">מגמת משקל</div>
+          <svg id="weightChart" class="chart-svg" viewBox="0 0 360 160"></svg>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">סיכום שבועי לשיחה</h3>
+        </div>
+        <p class="card-meta" style="margin: 0 0 10px;">
+          מייצר סיכום מסודר של 7 הימים האחרונים (אימונים, ממוצעי תזונה ושינוי משקל) להדבקה בשיחה.
+        </p>
+        <button type="button" class="btn btn-primary btn-block" onclick="copyWeeklySummary()">📋 העתק סיכום שבועי</button>
+        <textarea id="summaryPreview" class="textarea summary-preview hidden" readonly></textarea>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">שקילות אחרונות</h3>
+        </div>
+        <div id="weightsList" class="item-list"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: SETTINGS ==================== -->
+    <section id="tab-settings" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">פרופיל ויעדים יומיים</h2>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="settingUserName">שם המשתמש</label>
+          <input id="settingUserName" type="text" class="input" placeholder="לדוגמה: ניצן" />
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="settingGoal">יעד ראשי</label>
+          <select id="settingGoal" class="select">
+            <option value="עלייה במסת שריר">עלייה במסת שריר</option>
+            <option value="חיטוב וירידה במשקל">חיטוב וירידה במשקל</option>
+          </select>
+        </div>
+
+        <div class="grid-2 form-group">
+          <div>
+            <label class="form-label" for="settingCalTarget">קלוריות יומיות</label>
+            <input id="settingCalTarget" type="number" min="500" class="input input-center" />
+          </div>
+          <div>
+            <label class="form-label" for="settingProtTarget">חלבון (גרם)</label>
+            <input id="settingProtTarget" type="number" min="0" class="input input-center" />
+          </div>
+        </div>
+
+        <div class="grid-3 form-group">
+          <div>
+            <label class="form-label" for="settingCarbsTarget">פחמימות (ג׳)</label>
+            <input id="settingCarbsTarget" type="number" min="0" class="input input-center" />
+          </div>
+          <div>
+            <label class="form-label" for="settingFatTarget">שומנים (ג׳)</label>
+            <input id="settingFatTarget" type="number" min="0" class="input input-center" />
+          </div>
+          <div>
+            <label class="form-label" for="settingFiberTarget">סיבים (ג׳)</label>
+            <input id="settingFiberTarget" type="number" min="0" class="input input-center" />
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">סנכרון ל-Google Sheets</h3>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="sheetUrlInput">כתובת Web App URL (מ-Apps Script)</label>
+          <input id="sheetUrlInput" type="url" dir="ltr" class="input" placeholder="https://script.google.com/macros/s/.../exec" />
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="syncTokenInput">טוקן סודי לסנכרון (Secret Token)</label>
+          <input id="syncTokenInput" type="password" dir="ltr" class="input" placeholder="הזן את הטוקן שהגדרת ב-Apps Script" />
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="autoSyncToggle" />
+          <span>סנכרן אוטומטית כל רשומה חדשה</span>
+        </label>
+
+        <div class="status-box form-group">
+          <span id="syncDot" class="status-dot"></span>
+          <span id="syncStatusText">לא מוגדר קישור לסנכרון (נשמר מקומית בטלפון)</span>
+        </div>
+
+        <button type="button" class="btn btn-primary btn-block" onclick="saveSettings()">💾 שמור הגדרות</button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Bottom Navigation -->
+  <nav class="bottom-nav">
+    <div class="nav-inner">
+      <button type="button" class="nav-btn active" data-tab="workouts" onclick="switchTab('workouts')">
+        <span class="nav-icon">💪</span>
+        <span>אימונים</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="nutrition" onclick="switchTab('nutrition')">
+        <span class="nav-icon">🥗</span>
+        <span>תזונה</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="summary" onclick="switchTab('summary')">
+        <span class="nav-icon">📊</span>
+        <span>משקל וסיכום</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="settings" onclick="switchTab('settings')">
+        <span class="nav-icon">⚙️</span>
+        <span>הגדרות</span>
+      </button>
+    </div>
+  </nav>
+
+  <script src="./js/app.js" defer></script>
+</body>
+</html>
