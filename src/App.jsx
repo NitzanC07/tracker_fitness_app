@@ -6,6 +6,16 @@ import {
   persistState,
 } from './storage';
 import { isSupabaseConfigured, supabase } from './supabase';
+import {
+  deleteRow,
+  insertFavoriteMeal,
+  insertNutrition,
+  insertWeight,
+  insertWorkout,
+  loadCloudState,
+  migrateLocalState,
+  saveProfile,
+} from './supabaseData';
 
 const numberOrZero = (value) => Number(value) || 0;
 
@@ -85,9 +95,9 @@ function App() {
   const [state, setState] = useState(loadState);
   const [activeTab, setActiveTab] = useState('workouts');
   const [toast, setToast] = useState(null);
-  const [syncStatus, setSyncStatus] = useState('');
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [dataLoading, setDataLoading] = useState(true);
   const toastTimer = useRef(null);
 
   useEffect(() => {
@@ -112,37 +122,47 @@ function App() {
     persistState(state);
   }, [state]);
 
+  useEffect(() => {
+    if (!session?.user?.id) return;
+
+    let cancelled = false;
+    const loadData = async () => {
+      setDataLoading(true);
+      try {
+        let cloudState = await loadCloudState(session.user.id);
+        const migrationKey = `fit_tracker_supabase_migrated_${session.user.id}`;
+        const hasCloudData =
+          cloudState.workouts.length ||
+          cloudState.nutrition.length ||
+          cloudState.favorites.length ||
+          cloudState.weights.length;
+
+        if (!hasCloudData && !localStorage.getItem(migrationKey)) {
+          const localState = loadState();
+          await migrateLocalState(session.user.id, localState);
+          localStorage.setItem(migrationKey, 'true');
+          cloudState = await loadCloudState(session.user.id);
+        }
+
+        if (!cancelled) setState(cloudState);
+      } catch (error) {
+        console.error('Supabase data load failed:', error);
+        if (!cancelled) showToast('טעינת הנתונים העננים נכשלה', 'error');
+      } finally {
+        if (!cancelled) setDataLoading(false);
+      }
+    };
+
+    loadData();
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.user?.id]);
+
   const showToast = (message, type = '') => {
     setToast({ message, type });
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), 2400);
-  };
-
-  const syncToSheet = async (sheetName, dataObj) => {
-    const { sheetUrl, syncToken, autoSync } = state.settings;
-    const url = (sheetUrl || '').trim();
-    const token = (syncToken || '').trim();
-    if (!url || !autoSync) return false;
-    if (!token) {
-      setSyncStatus({ type: '', text: 'חסר טוקן סודי — נא להזין אותו בהגדרות כדי לסנכרן' });
-      showToast('חסר טוקן סודי בהגדרות (נשמר מקומית)', 'error');
-      return false;
-    }
-
-    setSyncStatus({ type: 'syncing', text: 'מסנכרן ל-Google Sheets...' });
-    try {
-      await fetch(url, {
-        method: 'POST',
-        mode: 'no-cors',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ sheet: sheetName, token, data: dataObj }),
-      });
-      setSyncStatus({ type: 'online', text: 'מחובר ומסונכרן ל-Google Sheets' });
-      return true;
-    } catch {
-      setSyncStatus({ type: '', text: 'שגיאת רשת בסנכרון (נשמר מקומית)' });
-      return false;
-    }
   };
 
   const switchTab = (tab) => {
@@ -175,6 +195,18 @@ function App() {
     return <LoginScreen />;
   }
 
+  if (dataLoading) {
+    return (
+      <main className="login-page">
+        <div className="card login-card"><div className="empty-state">טוען נתונים מהענן...</div></div>
+      </main>
+    );
+  }
+
+  const cloud = {
+    userId: session.user.id,
+  };
+
   return (
     <>
       <header className="app-header">
@@ -203,33 +235,32 @@ function App() {
           <Workouts
             state={state}
             setState={setState}
-            syncToSheet={syncToSheet}
             showToast={showToast}
+            cloud={cloud}
           />
         )}
         {activeTab === 'nutrition' && (
           <Nutrition
             state={state}
             setState={setState}
-            syncToSheet={syncToSheet}
             showToast={showToast}
+            cloud={cloud}
           />
         )}
         {activeTab === 'summary' && (
           <Summary
             state={state}
             setState={setState}
-            syncToSheet={syncToSheet}
             showToast={showToast}
+            cloud={cloud}
           />
         )}
         {activeTab === 'settings' && (
           <Settings
             state={state}
             setState={setState}
-            syncStatus={syncStatus}
-            setSyncStatus={setSyncStatus}
             showToast={showToast}
+            cloud={cloud}
           />
         )}
       </main>
@@ -254,7 +285,7 @@ function App() {
   );
 }
 
-function Workouts({ state, setState, syncToSheet, showToast }) {
+function Workouts({ state, setState, showToast, cloud }) {
   const [mode, setMode] = useState('strength');
   const [location, setLocation] = useState('חדר כושר');
   const [unit, setUnit] = useState('weight');
@@ -282,8 +313,18 @@ function Workouts({ state, setState, syncToSheet, showToast }) {
     };
     setState((prev) => ({ ...prev, workouts: [entry, ...prev.workouts] }));
     setStrength({ name: '', value: '', sets: '3', reps: '', notes: '' });
-    const synced = await syncToSheet('Workouts', entry);
-    showToast(synced ? 'התרגיל נשמר וסונכרן!' : 'התרגיל נשמר', 'success');
+    try {
+      const saved = await insertWorkout(cloud.userId, entry);
+      setState((prev) => ({
+        ...prev,
+        workouts: prev.workouts.map((item) => item.id === entry.id ? { ...item, id: saved.id } : item),
+      }));
+    } catch (error) {
+      console.error('Workout save failed:', error);
+      showToast('האימון נשמר מקומית אך לא בענן', 'error');
+      return;
+    }
+    showToast('התרגיל נשמר!', 'success');
   };
 
   const addCardio = async () => {
@@ -307,12 +348,26 @@ function Workouts({ state, setState, syncToSheet, showToast }) {
     };
     setState((prev) => ({ ...prev, workouts: [entry, ...prev.workouts] }));
     setCardio({ distance: '', duration: '', notes: '' });
-    const synced = await syncToSheet('Workouts', entry);
-    showToast(synced ? 'אימון אירובי נשמר וסונכרן!' : 'אימון אירובי נשמר', 'success');
+    try {
+      const saved = await insertWorkout(cloud.userId, entry);
+      setState((prev) => ({
+        ...prev,
+        workouts: prev.workouts.map((item) => item.id === entry.id ? { ...item, id: saved.id } : item),
+      }));
+    } catch (error) {
+      console.error('Cardio save failed:', error);
+      showToast('האימון נשמר מקומית אך לא בענן', 'error');
+      return;
+    }
+    showToast('אימון אירובי נשמר!', 'success');
   };
 
   const deleteWorkout = (id) => {
     setState((prev) => ({ ...prev, workouts: prev.workouts.filter((item) => item.id !== id) }));
+    deleteRow('workouts', id, cloud.userId).catch((error) => {
+      console.error('Workout delete failed:', error);
+      showToast('מחיקה מהענן נכשלה', 'error');
+    });
     showToast('האימון נמחק');
   };
 
@@ -412,7 +467,7 @@ function Workouts({ state, setState, syncToSheet, showToast }) {
   );
 }
 
-function Nutrition({ state, setState, syncToSheet, showToast }) {
+function Nutrition({ state, setState, showToast, cloud }) {
   const [favoriteForm, setFavoriteForm] = useState(false);
   const [favorite, setFavorite] = useState({ name: '', cal: '', prot: '', carbs: '', fat: '', fiber: '' });
   const [quickMeal, setQuickMeal] = useState({ name: '', cal: '', prot: '', carbs: '', fat: '', fiber: '' });
@@ -440,6 +495,17 @@ function Nutrition({ state, setState, syncToSheet, showToast }) {
       fiber: numberOrZero(favorite.fiber),
     };
     setState((prev) => ({ ...prev, favorites: [...prev.favorites, entry] }));
+    insertFavoriteMeal(cloud.userId, entry)
+      .then((saved) => {
+        setState((prev) => ({
+          ...prev,
+          favorites: prev.favorites.map((item) => item.id === entry.id ? { ...item, id: saved.id } : item),
+        }));
+      })
+      .catch((error) => {
+        console.error('Favorite meal save failed:', error);
+        showToast('המנה נשמרה מקומית אך לא בענן', 'error');
+      });
     setFavorite({ name: '', cal: '', prot: '', carbs: '', fat: '', fiber: '' });
     setFavoriteForm(false);
     showToast('המנה הקבועה נשמרה!', 'success');
@@ -447,6 +513,10 @@ function Nutrition({ state, setState, syncToSheet, showToast }) {
 
   const deleteFavorite = (id) => {
     setState((prev) => ({ ...prev, favorites: prev.favorites.filter((item) => item.id !== id) }));
+    deleteRow('favorite_meals', id, cloud.userId).catch((error) => {
+      console.error('Favorite delete failed:', error);
+      showToast('מחיקה מהענן נכשלה', 'error');
+    });
   };
 
   const logMeal = async (name, calories, protein, carbs = 0, fat = 0, fiber = 0) => {
@@ -462,8 +532,18 @@ function Nutrition({ state, setState, syncToSheet, showToast }) {
       fiber,
     };
     setState((prev) => ({ ...prev, nutrition: [entry, ...prev.nutrition] }));
-    const synced = await syncToSheet('Nutrition', entry);
-    showToast(synced ? 'הארוחה נוספה וסונכרנה!' : 'הארוחה נוספה להיום', 'success');
+    try {
+      const saved = await insertNutrition(cloud.userId, entry);
+      setState((prev) => ({
+        ...prev,
+        nutrition: prev.nutrition.map((item) => item.id === entry.id ? { ...item, id: saved.id } : item),
+      }));
+    } catch (error) {
+      console.error('Nutrition save failed:', error);
+      showToast('הארוחה נשמרה מקומית אך לא בענן', 'error');
+      return;
+    }
+    showToast('הארוחה נוספה להיום', 'success');
   };
 
   const addQuickMeal = () => {
@@ -481,6 +561,10 @@ function Nutrition({ state, setState, syncToSheet, showToast }) {
 
   const deleteMeal = (id) => {
     setState((prev) => ({ ...prev, nutrition: prev.nutrition.filter((item) => item.id !== id) }));
+    deleteRow('nutrition_entries', id, cloud.userId).catch((error) => {
+      console.error('Meal delete failed:', error);
+      showToast('מחיקה מהענן נכשלה', 'error');
+    });
     showToast('הארוחה נמחקה');
   };
 
@@ -590,7 +674,7 @@ function Nutrition({ state, setState, syncToSheet, showToast }) {
   );
 }
 
-function Summary({ state, setState, syncToSheet, showToast }) {
+function Summary({ state, setState, showToast, cloud }) {
   const [weight, setWeight] = useState('');
   const [weightDate, setWeightDate] = useState(getTodayStr());
   const [summaryPreview, setSummaryPreview] = useState('');
@@ -609,12 +693,26 @@ function Summary({ state, setState, syncToSheet, showToast }) {
       weights: [...prev.weights, entry].sort((a, b) => a.date.localeCompare(b.date)),
     }));
     setWeight('');
-    const synced = await syncToSheet('Weight', entry);
-    showToast(synced ? 'השקילה נשמרה וסונכרנה!' : 'השקילה נשמרה', 'success');
+    try {
+      const saved = await insertWeight(cloud.userId, entry);
+      setState((prev) => ({
+        ...prev,
+        weights: prev.weights.map((item) => item.id === entry.id ? { ...item, id: saved.id } : item),
+      }));
+    } catch (error) {
+      console.error('Weight save failed:', error);
+      showToast('השקילה נשמרה מקומית אך לא בענן', 'error');
+      return;
+    }
+    showToast('השקילה נשמרה', 'success');
   };
 
   const deleteWeight = (id) => {
     setState((prev) => ({ ...prev, weights: prev.weights.filter((item) => item.id !== id) }));
+    deleteRow('weight_entries', id, cloud.userId).catch((error) => {
+      console.error('Weight delete failed:', error);
+      showToast('מחיקה מהענן נכשלה', 'error');
+    });
   };
 
   const copySummary = async () => {
@@ -749,24 +847,12 @@ function Summary({ state, setState, syncToSheet, showToast }) {
   );
 }
 
-function Settings({ state, setState, syncStatus, setSyncStatus, showToast }) {
+function Settings({ state, setState, showToast, cloud }) {
   const [draft, setDraft] = useState(state.settings);
 
   useEffect(() => setDraft(state.settings), [state.settings]);
 
-  const updateSyncStatus = () => {
-    if (!draft.sheetUrl) {
-      setSyncStatus({ type: '', text: 'לא מוגדר קישור לסנכרון (נשמר מקומית בטלפון)' });
-    } else if (!draft.syncToken) {
-      setSyncStatus({ type: '', text: 'הוגדר קישור, אך חסר טוקן סודי לסנכרון' });
-    } else {
-      setSyncStatus({ type: 'online', text: draft.autoSync ? 'מחובר — סנכרון אוטומטי פעיל' : 'מחובר — סנכרון אוטומטי כבוי' });
-    }
-  };
-
-  useEffect(updateSyncStatus, []);
-
-  const saveSettings = () => {
+  const saveSettings = async () => {
     const settings = {
       ...draft,
       userName: draft.userName.trim(),
@@ -775,24 +861,17 @@ function Settings({ state, setState, syncStatus, setSyncStatus, showToast }) {
       carbsTarget: numberOrZero(draft.carbsTarget),
       fatTarget: numberOrZero(draft.fatTarget),
       fiberTarget: numberOrZero(draft.fiberTarget),
-      sheetUrl: draft.sheetUrl.trim(),
-      syncToken: draft.syncToken.trim(),
     };
     setState((prev) => ({ ...prev, settings }));
     setDraft(settings);
-    if (!settings.sheetUrl) setSyncStatus({ type: '', text: 'לא מוגדר קישור לסנכרון (נשמר מקומית בטלפון)' });
-    else if (!settings.syncToken) setSyncStatus({ type: '', text: 'הוגדר קישור, אך חסר טוקן סודי לסנכרון' });
-    else setSyncStatus({ type: 'online', text: settings.autoSync ? 'מחובר — סנכרון אוטומטי פעיל' : 'מחובר — סנכרון אוטומטי כבוי' });
-    showToast('ההגדרות נשמרו בהצלחה!', 'success');
+    try {
+      await saveProfile(cloud.userId, settings);
+      showToast('ההגדרות נשמרו בענן!', 'success');
+    } catch (error) {
+      console.error('Profile save failed:', error);
+      showToast('ההגדרות נשמרו מקומית אך לא בענן', 'error');
+    }
   };
-
-  const status = syncStatus.text
-    ? syncStatus
-    : (!draft.sheetUrl
-      ? { type: '', text: 'לא מוגדר קישור לסנכרון (נשמר מקומית בטלפון)' }
-      : !draft.syncToken
-        ? { type: '', text: 'הוגדר קישור, אך חסר טוקן סודי לסנכרון' }
-        : { type: 'online', text: draft.autoSync ? 'מחובר — סנכרון אוטומטי פעיל' : 'מחובר — סנכרון אוטומטי כבוי' });
 
   return (
     <section className="tab-panel active">
@@ -809,14 +888,6 @@ function Settings({ state, setState, syncStatus, setSyncStatus, showToast }) {
           <div><label className="form-label" htmlFor="settingFatTarget">שומנים (ג׳)</label><input id="settingFatTarget" type="number" min="0" className="input input-center" value={draft.fatTarget} onChange={(e) => setDraft({ ...draft, fatTarget: e.target.value })} /></div>
           <div><label className="form-label" htmlFor="settingFiberTarget">סיבים (ג׳)</label><input id="settingFiberTarget" type="number" min="0" className="input input-center" value={draft.fiberTarget} onChange={(e) => setDraft({ ...draft, fiberTarget: e.target.value })} /></div>
         </div>
-      </div>
-
-      <div className="card">
-        <div className="card-header"><h3 className="card-title">סנכרון ל-Google Sheets</h3></div>
-        <div className="form-group"><label className="form-label" htmlFor="sheetUrlInput">כתובת Web App URL (מ-Apps Script)</label><input id="sheetUrlInput" type="url" dir="ltr" className="input" value={draft.sheetUrl} onChange={(e) => setDraft({ ...draft, sheetUrl: e.target.value })} placeholder="https://script.google.com/macros/s/.../exec" /></div>
-        <div className="form-group"><label className="form-label" htmlFor="syncTokenInput">טוקן סודי לסנכרון (Secret Token)</label><input id="syncTokenInput" type="password" dir="ltr" className="input" value={draft.syncToken} onChange={(e) => setDraft({ ...draft, syncToken: e.target.value })} placeholder="הזן את הטוקן שהגדרת ב-Apps Script" /></div>
-        <label className="checkbox-row"><input type="checkbox" checked={draft.autoSync} onChange={(e) => setDraft({ ...draft, autoSync: e.target.checked })} /><span>סנכרן אוטומטית כל רשומה חדשה</span></label>
-        <div className="status-box form-group"><span className={`status-dot ${status.type}`}></span><span>{status.text}</span></div>
         <button type="button" className="btn btn-primary btn-block" onClick={saveSettings}>💾 שמור הגדרות</button>
       </div>
     </section>
