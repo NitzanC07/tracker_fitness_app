@@ -66,22 +66,34 @@ create table if not exists public.weight_entries (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.exercises (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  name text not null,
+  category text not null default 'מותאם אישית',
+  created_at timestamptz not null default now(),
+  constraint exercises_unique_user_name unique (user_id, name)
+);
+
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on public.profiles to authenticated;
 grant select, insert, update, delete on public.workouts to authenticated;
 grant select, insert, update, delete on public.favorite_meals to authenticated;
 grant select, insert, update, delete on public.nutrition_entries to authenticated;
 grant select, insert, update, delete on public.weight_entries to authenticated;
+grant select, insert, update, delete on public.exercises to authenticated;
 
 create index if not exists workouts_user_date_idx on public.workouts(user_id, date);
 create index if not exists nutrition_user_date_idx on public.nutrition_entries(user_id, date);
 create index if not exists weight_user_date_idx on public.weight_entries(user_id, date);
+create index if not exists exercises_user_name_idx on public.exercises(user_id, name);
 
 alter table public.profiles enable row level security;
 alter table public.workouts enable row level security;
 alter table public.favorite_meals enable row level security;
 alter table public.nutrition_entries enable row level security;
 alter table public.weight_entries enable row level security;
+alter table public.exercises enable row level security;
 
 drop policy if exists "Users manage their profile" on public.profiles;
 create policy "Users manage their profile" on public.profiles
@@ -101,6 +113,10 @@ create policy "Users manage their nutrition" on public.nutrition_entries
 
 drop policy if exists "Users manage their weights" on public.weight_entries;
 create policy "Users manage their weights" on public.weight_entries
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "Users manage their exercises" on public.exercises;
+create policy "Users manage their exercises" on public.exercises
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 create or replace function public.handle_new_user()

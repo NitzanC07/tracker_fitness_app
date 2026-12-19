@@ -254,6 +254,76 @@ body {
   margin-bottom: 5px;
 }
 
+.exercise-picker {
+  position: relative;
+}
+
+.exercise-picker-menu {
+  position: absolute;
+  right: 0;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 40;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
+}
+
+.exercise-picker-option,
+.exercise-picker-custom {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+  border-radius: 8px;
+}
+
+.exercise-picker-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 10px;
+  text-align: right;
+}
+
+.exercise-picker-option:hover {
+  background: var(--primary-light);
+}
+
+.exercise-picker-name {
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.exercise-picker-category {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.exercise-picker-custom {
+  margin-top: 4px;
+  padding: 10px;
+  background: var(--primary-light);
+  color: var(--primary-dark);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.exercise-picker-empty {
+  padding: 8px;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  text-align: center;
+}
+
 .input,
 .select,
 .textarea {

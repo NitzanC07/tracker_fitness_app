@@ -8,13 +8,14 @@ function requireSupabase() {
 
 export async function loadCloudState(userId) {
   const client = requireSupabase();
-  const [profileResult, workoutsResult, favoritesResult, nutritionResult, weightsResult] =
+  const [profileResult, workoutsResult, favoritesResult, nutritionResult, weightsResult, exercisesResult] =
     await Promise.all([
       client.from('profiles').select('*').eq('id', userId).maybeSingle(),
       client.from('workouts').select('*').eq('user_id', userId).order('timestamp', { ascending: false }),
       client.from('favorite_meals').select('*').eq('user_id', userId).order('created_at', { ascending: true }),
       client.from('nutrition_entries').select('*').eq('user_id', userId).order('timestamp', { ascending: false }),
       client.from('weight_entries').select('*').eq('user_id', userId).order('date', { ascending: true }),
+      client.from('exercises').select('*').eq('user_id', userId).order('created_at', { ascending: true }),
     ]);
 
   const errors = [
@@ -23,6 +24,7 @@ export async function loadCloudState(userId) {
     favoritesResult.error,
     nutritionResult.error,
     weightsResult.error,
+    exercisesResult.error,
   ].filter(Boolean);
   if (errors.length) throw errors[0];
 
@@ -85,6 +87,11 @@ export async function loadCloudState(userId) {
       date: item.date,
       timestamp: item.timestamp,
       weight: item.weight,
+    })),
+    exercises: (exercisesResult.data || []).map((item) => ({
+      id: item.id,
+      name: item.name,
+      category: item.category || 'מותאם אישית',
     })),
   };
 }
@@ -169,6 +176,20 @@ export async function insertWeight(userId, entry) {
     timestamp: entry.timestamp,
     weight: entry.weight,
   }).select('*').single();
+  if (error) throw error;
+  return data;
+}
+
+export async function insertExercise(userId, name, category = 'מותאם אישית') {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('exercises')
+    .upsert(
+      { user_id: userId, name: name.trim(), category },
+      { onConflict: 'user_id,name', ignoreDuplicates: true },
+    )
+    .select('*')
+    .maybeSingle();
   if (error) throw error;
   return data;
 }
