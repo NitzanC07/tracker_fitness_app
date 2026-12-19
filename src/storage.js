@@ -60,3 +60,9 @@ export function formatDateShort(dateStr) {
   const parts = dateStr.split('-');
   return parts.length === 3 ? `${parts[2]}/${parts[1]}` : dateStr;
 }
+
+export function formatDateHeader(dateStr) {
+  if (!dateStr) return '';
+  const parts = dateStr.split('-');
+  return parts.length === 3 ? `${parts[2]}.${parts[1]}.${parts[0]}` : dateStr;
+}

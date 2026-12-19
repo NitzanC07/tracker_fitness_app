@@ -1,17 +1,16 @@
-import { formatDateShort, getTodayStr } from '../../storage';
+import { formatDateHeader, getTodayStr } from '../../storage';
 
 export default function AppHeader({ settings, onLogout }) {
   return (
     <header className="app-header">
       <div className="header-inner">
-        <div>
-          <h1 className="app-title">
-            {settings.userName ? `המעקב של ${settings.userName}` : 'מעקב כושר ותזונה'}
-          </h1>
-          <p className="app-subtitle">היום: {formatDateShort(getTodayStr())}</p>
-        </div>
+        <img
+          src="/wellness-header-white.png"
+          alt="Wellness Diary"
+          className="app-header-logo"
+        />
         <div className="header-actions">
-          <span className="goal-badge">{settings.goal}</span>
+          <p className="app-subtitle">היום: {formatDateHeader(getTodayStr())}</p>
           <button type="button" className="logout-btn" onClick={onLogout} title="יציאה">
             יציאה
           </button>

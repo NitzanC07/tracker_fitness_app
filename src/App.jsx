@@ -125,6 +125,9 @@ export default function App() {
       <Toast toast={toast} />
 
       <main className="container">
+        {state.settings.userName && (
+          <div className="connected-user">שלום {state.settings.userName}</div>
+        )}
         {activeTab === 'workouts' && (
           <WorkoutsScreen state={state} setState={setState} showToast={showToast} cloud={cloud} />
         )}

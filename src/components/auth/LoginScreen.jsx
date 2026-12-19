@@ -30,7 +30,11 @@ export default function LoginScreen({ configurationError = '' }) {
   return (
     <main className="login-page">
       <form className="card login-card" onSubmit={submitLogin}>
-        <h1 className="login-title">מעקב כושר ותזונה</h1>
+        <img
+          src="/wellness-full-logo.png"
+          alt="Wellness Diary"
+          className="login-logo"
+        />
         <p className="login-subtitle">התחברות לחשבון מורשה בלבד</p>
 
         {error && <div className="login-error">{error}</div>}
