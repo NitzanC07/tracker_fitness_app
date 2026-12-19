@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { DEFAULT_STATE } from './storage';
+import { DEFAULT_STATE, getTodayStr } from './storage';
 
 function requireSupabase() {
   if (!supabase) throw new Error('Supabase is not configured');
@@ -8,7 +8,10 @@ function requireSupabase() {
 
 export async function loadCloudState(userId) {
   const client = requireSupabase();
-  const [profileResult, workoutsResult, favoritesResult, nutritionResult, weightsResult, exercisesResult, nutritionItemsResult, templatesResult, templateItemsResult] =
+  const weekStart = new Date();
+  weekStart.setDate(weekStart.getDate() - 6);
+  const weekStartStr = `${weekStart.getFullYear()}-${String(weekStart.getMonth() + 1).padStart(2, '0')}-${String(weekStart.getDate()).padStart(2, '0')}`;
+  const [profileResult, workoutsResult, favoritesResult, nutritionResult, weightsResult, exercisesResult, nutritionItemsResult, templatesResult, templateItemsResult, waterResult] =
     await Promise.all([
       client.from('profiles').select('*').eq('id', userId).maybeSingle(),
       client.from('workouts').select('*').eq('user_id', userId).order('timestamp', { ascending: false }),
@@ -31,6 +34,12 @@ export async function loadCloudState(userId) {
         .select('*, meal_templates!inner(user_id)')
         .eq('meal_templates.user_id', userId)
         .order('created_at', { ascending: true }),
+      client
+        .from('water_entries')
+        .select('*')
+        .eq('user_id', userId)
+        .gte('date', weekStartStr)
+        .order('timestamp', { ascending: false }),
     ]);
 
   const errors = [
@@ -43,6 +52,7 @@ export async function loadCloudState(userId) {
     nutritionItemsResult.error,
     templatesResult.error,
     templateItemsResult.error,
+    waterResult.error,
   ].filter(Boolean);
   if (errors.length) throw errors[0];
 
@@ -91,6 +101,7 @@ export async function loadCloudState(userId) {
         carbsTarget: profile.carbs_target ?? DEFAULT_STATE.settings.carbsTarget,
         fatTarget: profile.fat_target ?? DEFAULT_STATE.settings.fatTarget,
         fiberTarget: profile.fiber_target ?? DEFAULT_STATE.settings.fiberTarget,
+        waterTargetMl: profile.water_target_ml ?? DEFAULT_STATE.settings.waterTargetMl,
         sheetUrl: profile.sheet_url || '',
         syncToken: profile.sync_token || '',
         autoSync: profile.auto_sync ?? true,
@@ -153,6 +164,12 @@ export async function loadCloudState(userId) {
       name: item.name,
       category: item.category || 'מותאם אישית',
     })),
+    waterEntries: (waterResult.data || []).map((item) => ({
+      id: item.id,
+      date: item.date,
+      timestamp: item.timestamp,
+      amountMl: item.amount_ml,
+    })),
   };
 }
 
@@ -167,6 +184,7 @@ export async function saveProfile(userId, settings) {
     carbs_target: settings.carbsTarget,
     fat_target: settings.fatTarget,
     fiber_target: settings.fiberTarget,
+    water_target_ml: settings.waterTargetMl,
     sheet_url: settings.sheetUrl,
     sync_token: settings.syncToken,
     auto_sync: settings.autoSync,
@@ -345,6 +363,33 @@ export async function deleteMealTemplate(templateId, userId) {
     .from('meal_templates')
     .delete()
     .eq('id', templateId)
+    .eq('user_id', userId);
+  if (error) throw error;
+}
+
+export async function insertWaterEntry(userId, amountMl) {
+  const client = requireSupabase();
+  const entry = {
+    user_id: userId,
+    date: getTodayStr(),
+    timestamp: new Date().toISOString(),
+    amount_ml: amountMl,
+  };
+  const { data, error } = await client
+    .from('water_entries')
+    .insert(entry)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteWaterEntry(entryId, userId) {
+  const client = requireSupabase();
+  const { error } = await client
+    .from('water_entries')
+    .delete()
+    .eq('id', entryId)
     .eq('user_id', userId);
   if (error) throw error;
 }

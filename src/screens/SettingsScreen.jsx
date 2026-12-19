@@ -65,6 +65,7 @@ export default function SettingsScreen({ state, setState, showToast, cloud }) {
       carbsTarget: numberOrZero(draft.carbsTarget),
       fatTarget: numberOrZero(draft.fatTarget),
       fiberTarget: numberOrZero(draft.fiberTarget),
+      waterTargetMl: numberOrZero(draft.waterTargetMl) || 2500,
     };
     setState((prev) => ({ ...prev, settings }));
     setDraft(settings);
@@ -190,6 +191,18 @@ export default function SettingsScreen({ state, setState, showToast, cloud }) {
           <div><label className="form-label" htmlFor="settingCarbsTarget">פחמימות (ג׳)</label><input id="settingCarbsTarget" type="number" min="0" className="input input-center" value={draft.carbsTarget} onChange={(e) => setDraft({ ...draft, carbsTarget: e.target.value })} /></div>
           <div><label className="form-label" htmlFor="settingFatTarget">שומנים (ג׳)</label><input id="settingFatTarget" type="number" min="0" className="input input-center" value={draft.fatTarget} onChange={(e) => setDraft({ ...draft, fatTarget: e.target.value })} /></div>
           <div><label className="form-label" htmlFor="settingFiberTarget">סיבים (ג׳)</label><input id="settingFiberTarget" type="number" min="0" className="input input-center" value={draft.fiberTarget} onChange={(e) => setDraft({ ...draft, fiberTarget: e.target.value })} /></div>
+        </div>
+        <div className="form-group">
+          <label className="form-label" htmlFor="settingWaterTarget">יעד מים יומי (מיליליטר)</label>
+          <input
+            id="settingWaterTarget"
+            type="number"
+            min="1"
+            step="100"
+            className="input input-center"
+            value={draft.waterTargetMl}
+            onChange={(e) => setDraft({ ...draft, waterTargetMl: e.target.value })}
+          />
         </div>
         <button type="button" className="btn btn-primary btn-block" onClick={saveSettings}>💾 שמור הגדרות</button>
       </div>

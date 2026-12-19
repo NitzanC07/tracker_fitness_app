@@ -8,6 +8,8 @@ import {
   insertMealTemplate,
   deleteMealTemplate,
   updateMealTemplate,
+  insertWaterEntry,
+  deleteWaterEntry,
 } from '../supabaseData';
 import {
   formatNutritionValue,
@@ -26,6 +28,7 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
   const [compositeItems, setCompositeItems] = useState([]);
   const [openTemplateId, setOpenTemplateId] = useState('');
   const [templateDraft, setTemplateDraft] = useState(null);
+  const [customWaterMl, setCustomWaterMl] = useState('');
   const today = getTodayStr();
   const todayMeals = state.nutrition.filter((meal) => meal.date === today);
   const sum = (key) => todayMeals.reduce((total, meal) => total + numberOrZero(meal[key]), 0);
@@ -37,6 +40,9 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
     fiber: roundNutritionValue(sum('fiber')),
   };
   const s = state.settings;
+  const waterEntries = (state.waterEntries || []).filter((entry) => entry.date === today);
+  const waterConsumedMl = waterEntries.reduce((total, entry) => total + numberOrZero(entry.amountMl), 0);
+  const waterTargetMl = numberOrZero(s.waterTargetMl) || 2500;
 
   useEffect(() => {
     let cancelled = false;
@@ -116,6 +122,50 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
       showToast('מחיקה מהענן נכשלה', 'error');
     });
     showToast('הארוחה נמחקה');
+  };
+
+  const addWater = async (amountMl) => {
+    if (amountMl <= 0) return showToast('נא להזין כמות מים תקינה', 'error');
+    const entry = {
+      id: Date.now().toString(),
+      date: getTodayStr(),
+      timestamp: new Date().toISOString(),
+      amountMl,
+    };
+    setState((prev) => ({
+      ...prev,
+      waterEntries: [entry, ...(prev.waterEntries || [])],
+    }));
+    setCustomWaterMl('');
+    try {
+      const saved = await insertWaterEntry(cloud.userId, amountMl);
+      setState((prev) => ({
+        ...prev,
+        waterEntries: (prev.waterEntries || []).map((item) =>
+          item.id === entry.id
+            ? { ...item, id: saved.id }
+            : item,
+        ),
+      }));
+      showToast('שתיית המים נשמרה', 'success');
+    } catch (error) {
+      console.error('Water entry save failed:', error);
+      showToast('שתיית המים נשמרה מקומית אך לא בענן', 'error');
+    }
+  };
+
+  const deleteWater = async (entryId) => {
+    setState((prev) => ({
+      ...prev,
+      waterEntries: (prev.waterEntries || []).filter((entry) => entry.id !== entryId),
+    }));
+    try {
+      await deleteWaterEntry(entryId, cloud.userId);
+      showToast('רשומת המים נמחקה');
+    } catch (error) {
+      console.error('Water entry delete failed:', error);
+      showToast('מחיקת רשומת המים נכשלה', 'error');
+    }
   };
 
   const selectedFood = foods.find((food) => food.id === selectedFoodId) || null;
@@ -441,6 +491,68 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
             </div>
           ))}
         </div>
+      </div>
+
+      <div className="card water-card">
+        <div className="card-header">
+          <h3 className="card-title">שתיית מים</h3>
+          <span className="card-meta">
+            {(waterConsumedMl / 1000).toFixed(waterConsumedMl % 1000 === 0 ? 1 : 2)} / {(waterTargetMl / 1000).toFixed(2)} ליטר
+          </span>
+        </div>
+        <div className="water-progress-track">
+          <div
+            className="water-progress-fill"
+            style={{ width: `${Math.min(100, Math.round((waterConsumedMl / waterTargetMl) * 100))}%` }}
+          />
+        </div>
+        <div className="water-actions">
+          {[250, 500, 1000].map((amountMl) => (
+            <button
+              type="button"
+              key={amountMl}
+              className="btn btn-secondary btn-sm"
+              onClick={() => addWater(amountMl)}
+            >
+              + {amountMl >= 1000 ? '1 ליטר' : `${amountMl} מ"ל`}
+            </button>
+          ))}
+        </div>
+        <div className="grid-2 water-custom">
+          <input
+            type="number"
+            min="1"
+            step="50"
+            className="input input-center"
+            value={customWaterMl}
+            onChange={(event) => setCustomWaterMl(event.target.value)}
+            placeholder="כמות מותאמת (מ״ל)"
+          />
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => addWater(numberOrZero(customWaterMl))}
+          >
+            הוסף מים
+          </button>
+        </div>
+        {waterEntries.length > 0 && (
+          <div className="water-entry-list">
+            {waterEntries.map((entry) => (
+              <div className="water-entry" key={entry.id}>
+                <span>{entry.amountMl} מ״ל</span>
+                <button
+                  type="button"
+                  className="btn-icon-del"
+                  onClick={() => deleteWater(entry.id)}
+                  title="מחק רשומת מים"
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="card">

@@ -9,6 +9,7 @@ export const DEFAULT_STATE = {
     carbsTarget: 220,
     fatTarget: 70,
     fiberTarget: 30,
+    waterTargetMl: 2500,
     sheetUrl: '',
     syncToken: '',
     autoSync: true,
@@ -19,6 +20,7 @@ export const DEFAULT_STATE = {
   mealTemplates: [],
   weights: [],
   exercises: [],
+  waterEntries: [],
 };
 
 export function loadState() {
@@ -34,6 +36,7 @@ export function loadState() {
       mealTemplates: Array.isArray(parsed.mealTemplates) ? parsed.mealTemplates : [],
       weights: Array.isArray(parsed.weights) ? parsed.weights : [],
       exercises: Array.isArray(parsed.exercises) ? parsed.exercises : [],
+      waterEntries: Array.isArray(parsed.waterEntries) ? parsed.waterEntries : [],
     };
   } catch {
     return structuredClone(DEFAULT_STATE);

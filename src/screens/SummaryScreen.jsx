@@ -56,6 +56,13 @@ export default function SummaryScreen({ state, setState, showToast, cloud }) {
       const total = weekMeals.reduce((sum, meal) => sum + numberOrZero(meal[key]), 0) / daysCount;
       return key === 'calories' ? Math.round(total) : roundNutritionValue(total);
     };
+    const weekWaterEntries = (state.waterEntries || []).filter((entry) => entry.date >= minDate);
+    const waterDays = new Set(weekWaterEntries.map((entry) => entry.date));
+    const waterTotalMl = weekWaterEntries.reduce((total, entry) => total + numberOrZero(entry.amountMl), 0);
+    const waterAverageLiters = waterDays.size
+      ? waterTotalMl / waterDays.size / 1000
+      : 0;
+    const waterTargetLiters = numberOrZero(state.settings.waterTargetMl) / 1000 || 2.5;
     const weekWeights = state.weights.filter((item) => item.date >= minDate);
     let weightText = 'לא הוזנו שקילות השבוע';
     if (weekWeights.length === 1) {
@@ -76,6 +83,9 @@ export default function SummaryScreen({ state, setState, showToast, cloud }) {
       `- פחמימות: ${formatNutritionValue(average('carbs'))} ג׳ (יעד: ${formatNutritionValue(state.settings.carbsTarget)})`,
       `- שומנים: ${formatNutritionValue(average('fat'))} ג׳ (יעד: ${formatNutritionValue(state.settings.fatTarget)})`,
       `- סיבים: ${formatNutritionValue(average('fiber'))} ג׳ (יעד: ${formatNutritionValue(state.settings.fiberTarget)})`,
+      '',
+      `💧 מים (ממוצע מתוך ${waterDays.size} ימים מתועדים):`,
+      `- שתייה: ${waterAverageLiters.toFixed(2)} ליטר (יעד: ${waterTargetLiters.toFixed(2)} ליטר)`,
       '',
       '💪 אימונים:',
       `- תרגילי כוח: ${weekWorkouts.filter((item) => item.type === 'כוח').length}`,
