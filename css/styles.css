@@ -526,6 +526,71 @@ body {
   margin-top: 6px;
   color: var(--text-muted);
   font-size: 0.72rem;
+}
+
+.template-list-item {
+  flex-wrap: wrap;
+}
+
+.template-details-toggle {
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 6px 0 0;
+  cursor: pointer;
+}
+
+.template-editor {
+  width: 100%;
+  flex-basis: 100%;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  margin-top: 4px;
+}
+
+.template-editor-items {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.template-editor-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  padding: 8px;
+}
+
+.template-editor-item-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.template-editor-item-controls {
+  display: grid;
+  grid-template-columns: 82px auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.template-editor-item-controls .input {
+  padding: 8px;
+}
+
+.template-add-item {
+  display: grid;
+  grid-template-columns: 1fr 90px auto;
+  gap: 8px;
+  margin-bottom: 12px;
   display: inline-flex;
   align-items: center;
   justify-content: center;

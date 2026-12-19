@@ -349,6 +349,47 @@ export async function deleteMealTemplate(templateId, userId) {
   if (error) throw error;
 }
 
+export async function updateMealTemplate(templateId, userId, template) {
+  const client = requireSupabase();
+  const roundTwo = (value) =>
+    Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
+
+  const { error: templateError } = await client
+    .from('meal_templates')
+    .update({
+      name: template.name.trim(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', templateId)
+    .eq('user_id', userId);
+  if (templateError) throw templateError;
+
+  const { error: deleteError } = await client
+    .from('meal_template_items')
+    .delete()
+    .eq('template_id', templateId);
+  if (deleteError) throw deleteError;
+
+  if (template.items.length > 0) {
+    const itemRows = template.items.map((item) => ({
+      template_id: templateId,
+      food_id: item.foodId,
+      name: item.name,
+      grams: roundTwo(item.grams),
+      calories: roundTwo(item.calories),
+      protein: roundTwo(item.protein),
+      carbs: roundTwo(item.carbs),
+      fat: roundTwo(item.fat),
+      fiber: roundTwo(item.fiber),
+    }));
+
+    const { error: itemsError } = await client
+      .from('meal_template_items')
+      .insert(itemRows);
+    if (itemsError) throw itemsError;
+  }
+}
+
 export async function insertWeight(userId, entry) {
   const client = requireSupabase();
   const { data, error } = await client.from('weight_entries').insert({

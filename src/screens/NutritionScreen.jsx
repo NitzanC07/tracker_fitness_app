@@ -7,6 +7,7 @@ import {
   loadFoods,
   insertMealTemplate,
   deleteMealTemplate,
+  updateMealTemplate,
 } from '../supabaseData';
 import {
   formatNutritionValue,
@@ -23,6 +24,8 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
   const [foodGrams, setFoodGrams] = useState('');
   const [compositeName, setCompositeName] = useState('');
   const [compositeItems, setCompositeItems] = useState([]);
+  const [openTemplateId, setOpenTemplateId] = useState('');
+  const [templateDraft, setTemplateDraft] = useState(null);
   const today = getTodayStr();
   const todayMeals = state.nutrition.filter((meal) => meal.date === today);
   const sum = (key) => todayMeals.reduce((total, meal) => total + numberOrZero(meal[key]), 0);
@@ -316,6 +319,101 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
     }
   };
 
+  const openTemplateEditor = (template) => {
+    if (openTemplateId === template.id) {
+      setOpenTemplateId('');
+      setTemplateDraft(null);
+      return;
+    }
+    setOpenTemplateId(template.id);
+    setTemplateDraft({
+      id: template.id,
+      name: template.name,
+      items: (template.items || []).map((item) => ({ ...item })),
+      foodId: '',
+      grams: '',
+    });
+  };
+
+  const updateTemplateItemGrams = (itemId, gramsValue) => {
+    const gramsValueNumber = numberOrZero(gramsValue);
+    setTemplateDraft((prev) => ({
+      ...prev,
+      items: prev.items.map((item) => {
+        if (item.id !== itemId) return item;
+        const food = foods.find((catalogFood) => catalogFood.id === item.foodId);
+        if (!food) return { ...item, grams: gramsValueNumber };
+        const ratio = gramsValueNumber / 100;
+        return {
+          ...item,
+          grams: gramsValueNumber,
+          calories: Math.round(numberOrZero(food.caloriesPer100g) * ratio),
+          protein: roundNutritionValue(numberOrZero(food.proteinPer100g) * ratio),
+          carbs: roundNutritionValue(numberOrZero(food.carbsPer100g) * ratio),
+          fat: roundNutritionValue(numberOrZero(food.fatPer100g) * ratio),
+          fiber: roundNutritionValue(numberOrZero(food.fiberPer100g) * ratio),
+        };
+      }),
+    }));
+  };
+
+  const removeTemplateDraftItem = (itemId) => {
+    setTemplateDraft((prev) => ({
+      ...prev,
+      items: prev.items.filter((item) => item.id !== itemId),
+    }));
+  };
+
+  const addTemplateDraftItem = () => {
+    const food = foods.find((catalogFood) => catalogFood.id === templateDraft?.foodId);
+    const gramsValue = numberOrZero(templateDraft?.grams);
+    if (!food) return showToast('נא לבחור מאכל', 'error');
+    if (gramsValue <= 0) return showToast('נא להזין כמות בגרמים', 'error');
+    const ratio = gramsValue / 100;
+    setTemplateDraft((prev) => ({
+      ...prev,
+      foodId: '',
+      grams: '',
+      items: [
+        ...prev.items,
+        {
+          id: `${food.id}-${Date.now()}`,
+          foodId: food.id,
+          name: food.name,
+          grams: gramsValue,
+          calories: Math.round(numberOrZero(food.caloriesPer100g) * ratio),
+          protein: roundNutritionValue(numberOrZero(food.proteinPer100g) * ratio),
+          carbs: roundNutritionValue(numberOrZero(food.carbsPer100g) * ratio),
+          fat: roundNutritionValue(numberOrZero(food.fatPer100g) * ratio),
+          fiber: roundNutritionValue(numberOrZero(food.fiberPer100g) * ratio),
+        },
+      ],
+    }));
+  };
+
+  const saveTemplateDraft = async () => {
+    if (!templateDraft?.name.trim()) return showToast('נא להזין שם לארוחה הקבועה', 'error');
+    if (templateDraft.items.length === 0) return showToast('ארוחה קבועה חייבת להכיל לפחות מאכל אחד', 'error');
+
+    try {
+      await updateMealTemplate(templateDraft.id, cloud.userId, templateDraft);
+      setState((prev) => ({
+        ...prev,
+        mealTemplates: (prev.mealTemplates || []).map((template) =>
+          template.id === templateDraft.id
+            ? { id: templateDraft.id, name: templateDraft.name.trim(), items: templateDraft.items }
+            : template,
+        ),
+      }));
+      setOpenTemplateId('');
+      setTemplateDraft(null);
+      showToast('הארוחה הקבועה עודכנה!', 'success');
+    } catch (error) {
+      console.error('Meal template update failed:', error);
+      showToast('עדכון הארוחה הקבועה נכשל', 'error');
+    }
+  };
+
   const progress = (value, target) => target > 0 ? Math.min(100, Math.round((value / target) * 100)) : 0;
 
   return (
@@ -362,7 +460,7 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
               fiber: sum.fiber + numberOrZero(item.fiber),
             }), { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 });
             return (
-              <div className="list-item" key={template.id}>
+              <div className="list-item template-list-item" key={template.id}>
                 <div className="list-item-content">
                   <div className="list-item-title">{template.name}</div>
                   <div className="list-item-sub">
@@ -372,14 +470,98 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
                     ש:{formatNutritionValue(totals.fat)}ג׳ •
                     ס:{formatNutritionValue(totals.fiber)}ג׳
                   </div>
-                  <div className="meal-item-details">
-                    {(template.items || []).map((item) => (
-                      <span key={item.id}>{item.name} — {formatNutritionValue(item.grams)} ג׳</span>
-                    ))}
-                  </div>
+                  <button
+                    type="button"
+                    className="template-details-toggle"
+                    onClick={() => openTemplateEditor(template)}
+                  >
+                    {openTemplateId === template.id ? '▲ הסתר עריכה' : '▼ פרטים ועריכה'}
+                  </button>
                 </div>
                 <button type="button" className="btn btn-primary btn-sm" onClick={() => addTemplateToDay(template)}>+ הוסף</button>
                 <button type="button" className="btn-icon-del" onClick={() => deleteTemplate(template.id)} title="מחק">✕</button>
+                {openTemplateId === template.id && templateDraft && (
+                  <div className="template-editor">
+                    <div className="form-group">
+                      <label className="form-label" htmlFor={`templateName-${template.id}`}>שם הארוחה הקבועה</label>
+                      <input
+                        id={`templateName-${template.id}`}
+                        className="input"
+                        value={templateDraft.name}
+                        onChange={(event) => setTemplateDraft((prev) => ({ ...prev, name: event.target.value }))}
+                      />
+                    </div>
+
+                    <div className="template-editor-items">
+                      {templateDraft.items.map((item) => (
+                        <div className="template-editor-item" key={item.id}>
+                          <div className="template-editor-item-name">{item.name}</div>
+                          <div className="template-editor-item-controls">
+                            <input
+                              type="number"
+                              min="1"
+                              step="1"
+                              className="input input-center"
+                              value={item.grams}
+                              onChange={(event) => updateTemplateItemGrams(item.id, event.target.value)}
+                              aria-label={`גרמים עבור ${item.name}`}
+                            />
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => removeTemplateDraftItem(item.id)}
+                            >
+                              הסר
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="template-add-item">
+                      <select
+                        className="select"
+                        value={templateDraft.foodId}
+                        onChange={(event) => setTemplateDraft((prev) => ({ ...prev, foodId: event.target.value }))}
+                        aria-label="מאכל להוספה"
+                      >
+                        <option value="">בחר מאכל</option>
+                        {foods.map((food) => (
+                          <option key={food.id} value={food.id}>{food.name}</option>
+                        ))}
+                      </select>
+                      <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        className="input input-center"
+                        value={templateDraft.grams}
+                        onChange={(event) => setTemplateDraft((prev) => ({ ...prev, grams: event.target.value }))}
+                        placeholder="גרם"
+                        aria-label="גרמים למאכל החדש"
+                      />
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={addTemplateDraftItem}>
+                        הוסף
+                      </button>
+                    </div>
+
+                    <div className="grid-2">
+                      <button type="button" className="btn btn-primary btn-sm" onClick={saveTemplateDraft}>
+                        שמור שינויים
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => {
+                          setOpenTemplateId('');
+                          setTemplateDraft(null);
+                        }}
+                      >
+                        ביטול
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}
