@@ -65,6 +65,7 @@ export default function App() {
           cloudState.workouts.length ||
           cloudState.nutrition.length ||
           cloudState.favorites.length ||
+          cloudState.mealTemplates.length ||
           cloudState.weights.length;
 
         if (!hasCloudData && !localStorage.getItem(migrationKey)) {

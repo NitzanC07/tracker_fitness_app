@@ -136,3 +136,257 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
+
+create table if not exists public.admin_users (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.foods (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  category text not null default 'אחר',
+  calories_per_100g numeric(10, 2) not null default 0,
+  protein_per_100g numeric(10, 2) not null default 0,
+  carbs_per_100g numeric(10, 2) not null default 0,
+  fat_per_100g numeric(10, 2) not null default 0,
+  fiber_per_100g numeric(10, 2) not null default 0,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint foods_name_not_blank check (btrim(name) <> ''),
+  constraint foods_category_not_blank check (btrim(category) <> ''),
+  constraint foods_calories_not_negative check (calories_per_100g >= 0),
+  constraint foods_protein_not_negative check (protein_per_100g >= 0),
+  constraint foods_carbs_not_negative check (carbs_per_100g >= 0),
+  constraint foods_fat_not_negative check (fat_per_100g >= 0),
+  constraint foods_fiber_not_negative check (fiber_per_100g >= 0)
+);
+
+create unique index if not exists foods_unique_lower_name_idx
+  on public.foods (lower(btrim(name)));
+
+create index if not exists foods_category_idx
+  on public.foods(category);
+
+create index if not exists foods_active_name_idx
+  on public.foods(is_active, lower(btrim(name)));
+
+grant select on public.admin_users to authenticated;
+grant select, insert, update, delete on public.foods to authenticated;
+
+alter table public.admin_users enable row level security;
+alter table public.foods enable row level security;
+
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.admin_users
+    where user_id = auth.uid()
+  );
+$$;
+
+revoke execute on function public.is_admin() from public, anon;
+grant execute on function public.is_admin() to authenticated;
+
+drop policy if exists "Users can view their own admin status" on public.admin_users;
+create policy "Users can view their own admin status" on public.admin_users
+  for select
+  using (auth.uid() = user_id);
+
+drop policy if exists "Admins can view all admin users" on public.admin_users;
+create policy "Admins can view all admin users" on public.admin_users
+  for select
+  using (public.is_admin());
+
+drop policy if exists "Admins can add admin users" on public.admin_users;
+create policy "Admins can add admin users" on public.admin_users
+  for insert
+  with check (public.is_admin());
+
+drop policy if exists "Admins can remove admin users" on public.admin_users;
+create policy "Admins can remove admin users" on public.admin_users
+  for delete
+  using (public.is_admin());
+
+drop policy if exists "Authenticated users read active foods" on public.foods;
+create policy "Authenticated users read active foods" on public.foods
+  for select
+  using (is_active = true or public.is_admin());
+
+drop policy if exists "Admins add foods" on public.foods;
+create policy "Admins add foods" on public.foods
+  for insert
+  with check (public.is_admin());
+
+drop policy if exists "Admins update foods" on public.foods;
+create policy "Admins update foods" on public.foods
+  for update
+  using (public.is_admin())
+  with check (public.is_admin());
+
+drop policy if exists "Admins delete foods" on public.foods;
+create policy "Admins delete foods" on public.foods
+  for delete
+  using (public.is_admin());
+
+alter table public.nutrition_entries
+  add column if not exists food_id uuid references public.foods(id) on delete set null;
+
+alter table public.nutrition_entries
+  add column if not exists grams numeric(10, 2);
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'nutrition_entries_grams_not_negative'
+      and conrelid = 'public.nutrition_entries'::regclass
+  ) then
+    alter table public.nutrition_entries
+      add constraint nutrition_entries_grams_not_negative
+      check (grams is null or grams > 0);
+  end if;
+end;
+$$;
+
+create index if not exists nutrition_entries_food_id_idx
+  on public.nutrition_entries(food_id);
+
+create table if not exists public.nutrition_entry_items (
+  id uuid primary key default gen_random_uuid(),
+  nutrition_entry_id uuid not null
+    references public.nutrition_entries(id) on delete cascade,
+  food_id uuid references public.foods(id) on delete set null,
+  name text not null,
+  grams numeric(10, 2) not null,
+  calories numeric(10, 2) not null default 0,
+  protein numeric(10, 2) not null default 0,
+  carbs numeric(10, 2) not null default 0,
+  fat numeric(10, 2) not null default 0,
+  fiber numeric(10, 2) not null default 0,
+  created_at timestamptz not null default now(),
+  constraint nutrition_entry_items_name_not_blank check (btrim(name) <> ''),
+  constraint nutrition_entry_items_grams_positive check (grams > 0),
+  constraint nutrition_entry_items_calories_not_negative check (calories >= 0),
+  constraint nutrition_entry_items_protein_not_negative check (protein >= 0),
+  constraint nutrition_entry_items_carbs_not_negative check (carbs >= 0),
+  constraint nutrition_entry_items_fat_not_negative check (fat >= 0),
+  constraint nutrition_entry_items_fiber_not_negative check (fiber >= 0)
+);
+
+create index if not exists nutrition_entry_items_entry_id_idx
+  on public.nutrition_entry_items(nutrition_entry_id);
+
+create index if not exists nutrition_entry_items_food_id_idx
+  on public.nutrition_entry_items(food_id);
+
+create table if not exists public.meal_templates (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  name text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint meal_templates_name_not_blank check (btrim(name) <> '')
+);
+
+create table if not exists public.meal_template_items (
+  id uuid primary key default gen_random_uuid(),
+  template_id uuid not null
+    references public.meal_templates(id) on delete cascade,
+  food_id uuid references public.foods(id) on delete set null,
+  name text not null,
+  grams numeric(10, 2) not null,
+  calories numeric(10, 2) not null default 0,
+  protein numeric(10, 2) not null default 0,
+  carbs numeric(10, 2) not null default 0,
+  fat numeric(10, 2) not null default 0,
+  fiber numeric(10, 2) not null default 0,
+  created_at timestamptz not null default now(),
+  constraint meal_template_items_name_not_blank check (btrim(name) <> ''),
+  constraint meal_template_items_grams_positive check (grams > 0),
+  constraint meal_template_items_calories_not_negative check (calories >= 0),
+  constraint meal_template_items_protein_not_negative check (protein >= 0),
+  constraint meal_template_items_carbs_not_negative check (carbs >= 0),
+  constraint meal_template_items_fat_not_negative check (fat >= 0),
+  constraint meal_template_items_fiber_not_negative check (fiber >= 0)
+);
+
+create index if not exists meal_templates_user_name_idx
+  on public.meal_templates(user_id, lower(btrim(name)));
+
+create index if not exists meal_template_items_template_id_idx
+  on public.meal_template_items(template_id);
+
+create index if not exists meal_template_items_food_id_idx
+  on public.meal_template_items(food_id);
+
+grant select, insert, update, delete on public.meal_templates to authenticated;
+grant select, insert, update, delete on public.meal_template_items to authenticated;
+
+alter table public.meal_templates enable row level security;
+alter table public.meal_template_items enable row level security;
+
+drop policy if exists "Users manage their meal templates" on public.meal_templates;
+create policy "Users manage their meal templates"
+  on public.meal_templates
+  for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Users manage their meal template items" on public.meal_template_items;
+create policy "Users manage their meal template items"
+  on public.meal_template_items
+  for all
+  using (
+    exists (
+      select 1
+      from public.meal_templates
+      where public.meal_templates.id =
+        public.meal_template_items.template_id
+        and public.meal_templates.user_id = auth.uid()
+    )
+  )
+  with check (
+    exists (
+      select 1
+      from public.meal_templates
+      where public.meal_templates.id =
+        public.meal_template_items.template_id
+        and public.meal_templates.user_id = auth.uid()
+    )
+  );
+
+grant select, insert, update, delete on public.nutrition_entry_items to authenticated;
+
+alter table public.nutrition_entry_items enable row level security;
+
+drop policy if exists "Users manage their nutrition entry items" on public.nutrition_entry_items;
+create policy "Users manage their nutrition entry items"
+  on public.nutrition_entry_items
+  for all
+  using (
+    exists (
+      select 1
+      from public.nutrition_entries
+      where public.nutrition_entries.id =
+        public.nutrition_entry_items.nutrition_entry_id
+        and public.nutrition_entries.user_id = auth.uid()
+    )
+  )
+  with check (
+    exists (
+      select 1
+      from public.nutrition_entries
+      where public.nutrition_entries.id =
+        public.nutrition_entry_items.nutrition_entry_id
+        and public.nutrition_entries.user_id = auth.uid()
+    )
+  );

@@ -16,6 +16,7 @@ export const DEFAULT_STATE = {
   workouts: [],
   nutrition: [],
   favorites: [],
+  mealTemplates: [],
   weights: [],
   exercises: [],
 };
@@ -30,6 +31,7 @@ export function loadState() {
       workouts: Array.isArray(parsed.workouts) ? parsed.workouts : [],
       nutrition: Array.isArray(parsed.nutrition) ? parsed.nutrition : [],
       favorites: Array.isArray(parsed.favorites) ? parsed.favorites : [],
+      mealTemplates: Array.isArray(parsed.mealTemplates) ? parsed.mealTemplates : [],
       weights: Array.isArray(parsed.weights) ? parsed.weights : [],
       exercises: Array.isArray(parsed.exercises) ? parsed.exercises : [],
     };

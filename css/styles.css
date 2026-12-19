@@ -428,6 +428,104 @@ body {
   height: 32px;
   border-radius: 8px;
   cursor: pointer;
+}
+
+.food-catalog-list {
+  max-height: 260px;
+  overflow-y: auto;
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 2px;
+}
+
+.food-catalog-option {
+  width: 100%;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: #f8fafc;
+  color: var(--text);
+  font-family: inherit;
+  text-align: right;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+
+.food-catalog-option.active {
+  border-color: var(--primary);
+  background: var(--primary-light);
+}
+
+.food-catalog-name,
+.food-catalog-meta {
+  display: block;
+}
+
+.food-catalog-name {
+  font-size: 0.88rem;
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+
+.food-catalog-meta {
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+
+.food-preview {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.food-preview-values {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.food-preview-values div {
+  min-width: 0;
+  border-radius: 9px;
+  background: #f8fafc;
+  padding: 8px 4px;
+  text-align: center;
+}
+
+.food-preview-values strong,
+.food-preview-values span {
+  display: block;
+}
+
+.food-preview-values strong {
+  font-size: 0.82rem;
+}
+
+.food-preview-values span {
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  margin-top: 2px;
+}
+
+.composite-totals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--primary-light);
+  color: var(--primary-dark);
+  font-size: 0.78rem;
+}
+
+.meal-item-details {
+  display: grid;
+  gap: 2px;
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-size: 0.72rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;

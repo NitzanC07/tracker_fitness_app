@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { formatDateShort, getTodayStr } from '../storage';
 import { deleteRow, insertWeight } from '../supabaseData';
-import { numberOrZero } from '../utils/format';
+import { formatNutritionValue, numberOrZero, roundNutritionValue } from '../utils/format';
 
 export default function SummaryScreen({ state, setState, showToast, cloud }) {
   const [weight, setWeight] = useState('');
@@ -51,9 +51,11 @@ export default function SummaryScreen({ state, setState, showToast, cloud }) {
     const weekWorkouts = state.workouts.filter((workout) => workout.date >= minDate);
     const weekMeals = state.nutrition.filter((meal) => meal.date >= minDate);
     const daysCount = new Set(weekMeals.map((meal) => meal.date)).size;
-    const average = (key) => daysCount
-      ? Math.round(weekMeals.reduce((total, meal) => total + numberOrZero(meal[key]), 0) / daysCount)
-      : 0;
+    const average = (key) => {
+      if (!daysCount) return 0;
+      const total = weekMeals.reduce((sum, meal) => sum + numberOrZero(meal[key]), 0) / daysCount;
+      return key === 'calories' ? Math.round(total) : roundNutritionValue(total);
+    };
     const weekWeights = state.weights.filter((item) => item.date >= minDate);
     let weightText = 'לא הוזנו שקילות השבוע';
     if (weekWeights.length === 1) {
@@ -70,10 +72,10 @@ export default function SummaryScreen({ state, setState, showToast, cloud }) {
       '',
       `🥗 תזונה (ממוצע מתוך ${daysCount} ימים מתועדים):`,
       `- קלוריות: ${average('calories')} קק״ל (יעד: ${state.settings.calTarget})`,
-      `- חלבון: ${average('protein')} ג׳ (יעד: ${state.settings.protTarget})`,
-      `- פחמימות: ${average('carbs')} ג׳ (יעד: ${state.settings.carbsTarget})`,
-      `- שומנים: ${average('fat')} ג׳ (יעד: ${state.settings.fatTarget})`,
-      `- סיבים: ${average('fiber')} ג׳ (יעד: ${state.settings.fiberTarget})`,
+      `- חלבון: ${formatNutritionValue(average('protein'))} ג׳ (יעד: ${formatNutritionValue(state.settings.protTarget)})`,
+      `- פחמימות: ${formatNutritionValue(average('carbs'))} ג׳ (יעד: ${formatNutritionValue(state.settings.carbsTarget)})`,
+      `- שומנים: ${formatNutritionValue(average('fat'))} ג׳ (יעד: ${formatNutritionValue(state.settings.fatTarget)})`,
+      `- סיבים: ${formatNutritionValue(average('fiber'))} ג׳ (יעד: ${formatNutritionValue(state.settings.fiberTarget)})`,
       '',
       '💪 אימונים:',
       `- תרגילי כוח: ${weekWorkouts.filter((item) => item.type === 'כוח').length}`,
