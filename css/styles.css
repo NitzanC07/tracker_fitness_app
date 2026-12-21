@@ -974,6 +974,247 @@ body {
   color: var(--text-muted);
 }
 
+.exercise-builder {
+  margin: 10px 0 14px;
+}
+
+.exercise-builder-panel {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.exercise-builder-catalog {
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.exercise-builder-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--text);
+  padding: 9px 10px;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: right;
+}
+
+.exercise-builder-option.active {
+  border-color: var(--primary);
+  background: var(--primary-light);
+}
+
+.exercise-builder-option-name {
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.exercise-builder-option-meta {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.exercise-builder-attributes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.exercise-builder-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 4px 0 12px;
+  padding: 10px;
+  border-radius: 10px;
+  background: #ecfdf5;
+  color: #065f46;
+  font-size: 0.84rem;
+}
+
+.exercise-builder-preview-label {
+  color: #047857;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.workout-builder {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.block-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.workout-block-list,
+.block-exercise-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.workout-block {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #f8fafc;
+  padding: 10px;
+}
+
+.workout-block-header,
+.block-exercise-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.workout-block-title {
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.workout-block-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.block-exercise {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  padding: 8px;
+}
+
+.block-exercise-header .select {
+  min-width: 0;
+  flex: 1;
+}
+
+.workout-template-list {
+  margin-top: 8px;
+}
+
+.workout-player-start,
+.workout-player-active,
+.workout-player-complete {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.workout-player-status {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.workout-player-current {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--primary-light);
+  color: var(--primary-dark);
+  font-size: 0.92rem;
+}
+
+.rest-timer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.rest-timer-value {
+  font-size: 1.8rem;
+  line-height: 1;
+  font-weight: 800;
+  color: #059669;
+}
+
+.rest-timer-label {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.rest-timer .progress-track {
+  width: 100%;
+}
+
+.workout-player-complete {
+  align-items: center;
+  padding: 16px;
+  border-radius: 12px;
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.movement-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.movement-summary-title {
+  width: 100%;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.movement-summary-chip {
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: var(--primary-light);
+  color: var(--primary-dark);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.movement-summary-note {
+  width: 100%;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
+.movement-filter-row {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
 /* Chart */
 .chart-box {
   width: 100%;

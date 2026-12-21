@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { formatDateShort, getTodayStr } from '../storage';
-import { deleteRow, insertExercise, insertWorkout } from '../supabaseData';
+import { deleteRow, insertExercise, insertWorkout, insertExerciseConfiguration } from '../supabaseData';
 import { numberOrZero } from '../utils/format';
 import ExerciseNameField from '../components/workout/ExerciseNameField';
+import ExerciseBuilder from '../components/workout/ExerciseBuilder';
+import WorkoutBuilder from '../components/workout/WorkoutBuilder';
+import WorkoutPlayer from '../components/workout/WorkoutPlayer';
 import { BUILT_IN_EXERCISES } from '../data/exercises';
 
 export default function WorkoutsScreen({ state, setState, showToast, cloud }) {
@@ -10,12 +13,42 @@ export default function WorkoutsScreen({ state, setState, showToast, cloud }) {
   const [location, setLocation] = useState('חדר כושר');
   const [unit, setUnit] = useState('weight');
   const [cardioType, setCardioType] = useState('ריצה');
-  const [strength, setStrength] = useState({ name: '', value: '', sets: '3', reps: '', notes: '' });
+  const [strength, setStrength] = useState({
+    name: '',
+    value: '',
+    sets: '3',
+    reps: '',
+    notes: '',
+    baseExerciseId: null,
+    configurationId: null,
+    configurationSnapshot: null,
+  });
   const [cardio, setCardio] = useState({ distance: '', duration: '', notes: '' });
 
   const addStrength = async () => {
     const name = strength.name.trim();
     if (!name) return showToast('נא להזין שם תרגיל', 'error');
+    let configurationId = strength.configurationId;
+    let configurationSnapshot = strength.configurationSnapshot;
+
+    if (strength.baseExerciseId && !configurationId) {
+      try {
+        const savedConfiguration = await insertExerciseConfiguration(cloud.userId, {
+          baseExerciseId: strength.baseExerciseId,
+          equipment: configurationSnapshot?.equipment || '',
+          base: configurationSnapshot?.base || '',
+          grip: configurationSnapshot?.grip || '',
+          position: configurationSnapshot?.position || '',
+          execution: configurationSnapshot?.execution || '',
+          customName: configurationSnapshot?.customName || '',
+          isFavorite: false,
+        });
+        configurationId = savedConfiguration.id;
+      } catch (error) {
+        console.error('Exercise configuration save before workout failed:', error);
+      }
+    }
+
     const entry = {
       id: Date.now().toString(),
       date: getTodayStr(),
@@ -30,9 +63,22 @@ export default function WorkoutsScreen({ state, setState, showToast, cloud }) {
       distance: '',
       duration: '',
       notes: strength.notes.trim(),
+      baseExerciseId: strength.baseExerciseId,
+      configurationId,
+      configurationSnapshot,
+      isLegacy: false,
     };
     setState((prev) => ({ ...prev, workouts: [entry, ...prev.workouts] }));
-    setStrength({ name: '', value: '', sets: '3', reps: '', notes: '' });
+    setStrength({
+      name: '',
+      value: '',
+      sets: '3',
+      reps: '',
+      notes: '',
+      baseExerciseId: null,
+      configurationId: null,
+      configurationSnapshot: null,
+    });
 
     const isBuiltIn = BUILT_IN_EXERCISES.some(
       (exercise) => exercise.name.trim().toLowerCase() === name.toLowerCase(),
@@ -135,9 +181,38 @@ export default function WorkoutsScreen({ state, setState, showToast, cloud }) {
               <ExerciseNameField
                 value={strength.name}
                 customExercises={state.exercises}
-                onChange={(name) => setStrength({ ...strength, name })}
+                onChange={(name) => setStrength({
+                  ...strength,
+                  name,
+                  baseExerciseId: null,
+                  configurationId: null,
+                  configurationSnapshot: null,
+                })}
               />
             </div>
+            <ExerciseBuilder
+              state={state}
+              setState={setState}
+              showToast={showToast}
+              cloud={cloud}
+              onAddConfiguration={(configuration) => {
+                setStrength((previous) => ({
+                  ...previous,
+                  name: configuration.displayName,
+                  baseExerciseId: configuration.baseExerciseId,
+                  configurationId: configuration.id,
+                  configurationSnapshot: {
+                    baseExerciseName: configuration.baseExerciseName,
+                    equipment: configuration.equipment,
+                    base: configuration.base,
+                    grip: configuration.grip,
+                    position: configuration.position,
+                    execution: configuration.execution,
+                    customName: configuration.customName,
+                  },
+                }));
+              }}
+            />
             <label className="form-label">אופן מדידה</label>
             <div className="segmented" style={{ marginBottom: 12 }}>
               <button type="button" className={`seg-btn ${unit === 'weight' ? 'active' : ''}`} onClick={() => setUnit('weight')}>משקל (ק״ג)</button>
@@ -184,6 +259,20 @@ export default function WorkoutsScreen({ state, setState, showToast, cloud }) {
           </div>
         )}
       </div>
+
+      <WorkoutBuilder
+        state={state}
+        setState={setState}
+        showToast={showToast}
+        cloud={cloud}
+      />
+
+      <WorkoutPlayer
+        state={state}
+        setState={setState}
+        showToast={showToast}
+        cloud={cloud}
+      />
 
       <div className="card">
         <div className="card-header"><h3 className="card-title">אימונים אחרונים</h3><span className="card-meta">{state.workouts.length} רשומות</span></div>
