@@ -66,7 +66,9 @@ export default function App() {
           cloudState.nutrition.length ||
           cloudState.favorites.length ||
           cloudState.mealTemplates.length ||
-          cloudState.weights.length;
+          cloudState.weights.length ||
+          cloudState.medicationItems?.length ||
+          cloudState.medicationIntakes?.length;
 
         if (!hasCloudData && !localStorage.getItem(migrationKey)) {
           await migrateLocalState(session.user.id, loadState());

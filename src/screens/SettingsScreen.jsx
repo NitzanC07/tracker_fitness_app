@@ -8,6 +8,7 @@ import {
   updateFood,
 } from '../supabaseData';
 import { formatNutritionValue, numberOrZero } from '../utils/format';
+import MedicationSettings from '../components/common/MedicationSettings';
 
 const EMPTY_FOOD = {
   id: null,
@@ -206,6 +207,13 @@ export default function SettingsScreen({ state, setState, showToast, cloud }) {
         </div>
         <button type="button" className="btn btn-primary btn-block" onClick={saveSettings}>💾 שמור הגדרות</button>
       </div>
+
+      <MedicationSettings
+        state={state}
+        setState={setState}
+        showToast={showToast}
+        cloud={cloud}
+      />
 
       {isAdmin && (
         <div className="card">

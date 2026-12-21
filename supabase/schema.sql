@@ -435,3 +435,73 @@ create policy "Users manage their nutrition entry items"
         and public.nutrition_entries.user_id = auth.uid()
     )
   );
+
+create table if not exists public.medication_items (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  name text not null,
+  item_type text not null,
+  dosage text not null,
+  frequency text not null,
+  interval_days integer not null default 1,
+  weekdays integer[] not null default '{}',
+  doses_per_day integer not null default 1,
+  dose_times text[] not null default '{}',
+  start_date date,
+  end_date date,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint medication_items_name_not_blank check (btrim(name) <> ''),
+  constraint medication_items_dosage_not_blank check (btrim(dosage) <> ''),
+  constraint medication_items_valid_type check (item_type in ('supplement', 'medicine')),
+  constraint medication_items_valid_frequency check (frequency in ('daily', 'interval', 'weekly')),
+  constraint medication_items_valid_interval check (interval_days >= 1),
+  constraint medication_items_valid_doses check (doses_per_day >= 1 and doses_per_day <= 12),
+  constraint medication_items_valid_dates check (start_date is null or end_date is null or end_date >= start_date)
+);
+
+create table if not exists public.medication_intakes (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  item_id uuid references public.medication_items(id) on delete set null,
+  name_snapshot text not null,
+  item_type_snapshot text not null,
+  dosage_snapshot text not null,
+  date date not null,
+  dose_index integer not null,
+  timestamp timestamptz not null,
+  created_at timestamptz not null default now(),
+  constraint medication_intakes_valid_index check (dose_index >= 0),
+  constraint medication_intakes_unique
+    unique (user_id, item_id, date, dose_index)
+);
+
+create index if not exists medication_items_user_active_idx
+  on public.medication_items(user_id, is_active);
+
+create index if not exists medication_intakes_user_date_idx
+  on public.medication_intakes(user_id, date);
+
+create index if not exists medication_intakes_item_idx
+  on public.medication_intakes(item_id);
+
+grant select, insert, update, delete on public.medication_items to authenticated;
+grant select, insert, update, delete on public.medication_intakes to authenticated;
+
+alter table public.medication_items enable row level security;
+alter table public.medication_intakes enable row level security;
+
+drop policy if exists "Users manage their medication items" on public.medication_items;
+create policy "Users manage their medication items"
+  on public.medication_items
+  for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Users manage their medication intakes" on public.medication_intakes;
+create policy "Users manage their medication intakes"
+  on public.medication_intakes
+  for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);

@@ -21,6 +21,8 @@ export const DEFAULT_STATE = {
   weights: [],
   exercises: [],
   waterEntries: [],
+  medicationItems: [],
+  medicationIntakes: [],
 };
 
 export function loadState() {
@@ -37,6 +39,8 @@ export function loadState() {
       weights: Array.isArray(parsed.weights) ? parsed.weights : [],
       exercises: Array.isArray(parsed.exercises) ? parsed.exercises : [],
       waterEntries: Array.isArray(parsed.waterEntries) ? parsed.waterEntries : [],
+      medicationItems: Array.isArray(parsed.medicationItems) ? parsed.medicationItems : [],
+      medicationIntakes: Array.isArray(parsed.medicationIntakes) ? parsed.medicationIntakes : [],
     };
   } catch {
     return structuredClone(DEFAULT_STATE);
