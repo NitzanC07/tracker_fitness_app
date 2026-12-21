@@ -11,7 +11,7 @@ export async function loadCloudState(userId) {
   const weekStart = new Date();
   weekStart.setDate(weekStart.getDate() - 6);
   const weekStartStr = `${weekStart.getFullYear()}-${String(weekStart.getMonth() + 1).padStart(2, '0')}-${String(weekStart.getDate()).padStart(2, '0')}`;
-  const [profileResult, workoutsResult, favoritesResult, nutritionResult, weightsResult, exercisesResult, nutritionItemsResult, templatesResult, templateItemsResult, waterResult] =
+  const [profileResult, workoutsResult, favoritesResult, nutritionResult, weightsResult, exercisesResult, nutritionItemsResult, templatesResult, templateItemsResult, waterResult, medicationItemsResult, medicationIntakesResult] =
     await Promise.all([
       client.from('profiles').select('*').eq('id', userId).maybeSingle(),
       client.from('workouts').select('*').eq('user_id', userId).order('timestamp', { ascending: false }),
@@ -40,6 +40,16 @@ export async function loadCloudState(userId) {
         .eq('user_id', userId)
         .gte('date', weekStartStr)
         .order('timestamp', { ascending: false }),
+      client
+        .from('medication_items')
+        .select('*')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: true }),
+      client
+        .from('medication_intakes')
+        .select('*')
+        .eq('user_id', userId)
+        .order('timestamp', { ascending: false }),
     ]);
 
   const errors = [
@@ -53,6 +63,8 @@ export async function loadCloudState(userId) {
     templatesResult.error,
     templateItemsResult.error,
     waterResult.error,
+    medicationItemsResult.error,
+    medicationIntakesResult.error,
   ].filter(Boolean);
   if (errors.length) throw errors[0];
 
@@ -169,6 +181,30 @@ export async function loadCloudState(userId) {
       date: item.date,
       timestamp: item.timestamp,
       amountMl: item.amount_ml,
+    })),
+    medicationItems: (medicationItemsResult.data || []).map((item) => ({
+      id: item.id,
+      name: item.name,
+      itemType: item.item_type,
+      dosage: item.dosage,
+      frequency: item.frequency,
+      intervalDays: item.interval_days,
+      weekdays: item.weekdays || [],
+      dosesPerDay: item.doses_per_day,
+      doseTimes: item.dose_times || [],
+      startDate: item.start_date || '',
+      endDate: item.end_date || '',
+      isActive: item.is_active,
+    })),
+    medicationIntakes: (medicationIntakesResult.data || []).map((item) => ({
+      id: item.id,
+      itemId: item.item_id,
+      nameSnapshot: item.name_snapshot,
+      itemTypeSnapshot: item.item_type_snapshot,
+      dosageSnapshot: item.dosage_snapshot,
+      date: item.date,
+      doseIndex: item.dose_index,
+      timestamp: item.timestamp,
     })),
   };
 }
@@ -566,4 +602,140 @@ export async function migrateLocalState(userId, localState) {
     ...localState.nutrition.map((item) => insertNutrition(userId, item)),
     ...localState.weights.map((item) => insertWeight(userId, item)),
   ]);
+
+  const itemIdMap = new Map();
+  for (const item of localState.medicationItems || []) {
+    const saved = await insertMedicationItem(userId, item);
+    itemIdMap.set(item.id, saved.id);
+  }
+
+  for (const intake of localState.medicationIntakes || []) {
+    const itemId = itemIdMap.get(intake.itemId);
+    if (!itemId) continue;
+    const client = requireSupabase();
+    await client
+      .from('medication_intakes')
+      .upsert({
+        user_id: userId,
+        item_id: itemId,
+        name_snapshot: intake.nameSnapshot,
+        item_type_snapshot: intake.itemTypeSnapshot,
+        dosage_snapshot: intake.dosageSnapshot,
+        date: intake.date,
+        dose_index: intake.doseIndex,
+        timestamp: intake.timestamp,
+      }, {
+        onConflict: 'user_id,item_id,date,dose_index',
+      });
+  }
+}
+
+export async function insertMedicationItem(userId, item) {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('medication_items')
+    .insert({
+      user_id: userId,
+      name: item.name,
+      item_type: item.itemType,
+      dosage: item.dosage,
+      frequency: item.frequency,
+      interval_days: item.intervalDays,
+      weekdays: item.weekdays,
+      doses_per_day: item.dosesPerDay,
+      dose_times: item.doseTimes,
+      start_date: item.startDate || null,
+      end_date: item.endDate || null,
+      is_active: item.isActive,
+    })
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updateMedicationItem(userId, item) {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('medication_items')
+    .update({
+      name: item.name,
+      item_type: item.itemType,
+      dosage: item.dosage,
+      frequency: item.frequency,
+      interval_days: item.intervalDays,
+      weekdays: item.weekdays,
+      doses_per_day: item.dosesPerDay,
+      dose_times: item.doseTimes,
+      start_date: item.startDate || null,
+      end_date: item.endDate || null,
+      is_active: item.isActive,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', item.id)
+    .eq('user_id', userId)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function setMedicationItemActive(userId, itemId, isActive) {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('medication_items')
+    .update({
+      is_active: isActive,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', itemId)
+    .eq('user_id', userId)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteMedicationItem(userId, itemId) {
+  const client = requireSupabase();
+  const { error } = await client
+    .from('medication_items')
+    .delete()
+    .eq('id', itemId)
+    .eq('user_id', userId);
+  if (error) throw error;
+}
+
+export async function recordMedicationIntake(userId, item, date, doseIndex) {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('medication_intakes')
+    .upsert({
+      user_id: userId,
+      item_id: item.id,
+      name_snapshot: item.name,
+      item_type_snapshot: item.itemType,
+      dosage_snapshot: item.dosage,
+      date,
+      dose_index: doseIndex,
+      timestamp: new Date().toISOString(),
+    }, {
+      onConflict: 'user_id,item_id,date,dose_index',
+    })
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function removeMedicationIntake(userId, itemId, date, doseIndex) {
+  const client = requireSupabase();
+  const { error } = await client
+    .from('medication_intakes')
+    .delete()
+    .eq('user_id', userId)
+    .eq('item_id', itemId)
+    .eq('date', date)
+    .eq('dose_index', doseIndex);
+  if (error) throw error;
 }

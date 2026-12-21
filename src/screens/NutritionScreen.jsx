@@ -10,12 +10,15 @@ import {
   updateMealTemplate,
   insertWaterEntry,
   deleteWaterEntry,
+  recordMedicationIntake,
+  removeMedicationIntake,
 } from '../supabaseData';
 import {
   formatNutritionValue,
   numberOrZero,
   roundNutritionValue,
 } from '../utils/format';
+import { isMedicationScheduled } from '../utils/medications';
 
 export default function NutritionScreen({ state, setState, showToast, cloud }) {
   const [quickMeal, setQuickMeal] = useState({ name: '', cal: '', prot: '', carbs: '', fat: '', fiber: '' });
@@ -165,6 +168,65 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
     } catch (error) {
       console.error('Water entry delete failed:', error);
       showToast('מחיקת רשומת המים נכשלה', 'error');
+    }
+  };
+
+  const toggleMedicationIntake = async (item, doseIndex) => {
+    const intakes = state.medicationIntakes || [];
+    const existing = intakes.find((intake) =>
+      intake.itemId === item.id &&
+      intake.date === today &&
+      intake.doseIndex === doseIndex,
+    );
+
+    if (existing) {
+      setState((prev) => ({
+        ...prev,
+        medicationIntakes: (prev.medicationIntakes || []).filter((intake) =>
+          !(
+            intake.itemId === item.id &&
+            intake.date === today &&
+            intake.doseIndex === doseIndex
+          ),
+        ),
+      }));
+      try {
+        await removeMedicationIntake(cloud.userId, item.id, today, doseIndex);
+        showToast('סימון הנטילה בוטל');
+      } catch (error) {
+        console.error('Medication intake removal failed:', error);
+        showToast('ביטול סימון הנטילה נכשל', 'error');
+      }
+      return;
+    }
+
+    const intake = {
+      id: Date.now().toString(),
+      itemId: item.id,
+      nameSnapshot: item.name,
+      itemTypeSnapshot: item.itemType,
+      dosageSnapshot: item.dosage,
+      date: today,
+      doseIndex,
+      timestamp: new Date().toISOString(),
+    };
+    setState((prev) => ({
+      ...prev,
+      medicationIntakes: [intake, ...(prev.medicationIntakes || [])],
+    }));
+
+    try {
+      const saved = await recordMedicationIntake(cloud.userId, item, today, doseIndex);
+      setState((prev) => ({
+        ...prev,
+        medicationIntakes: (prev.medicationIntakes || []).map((entry) =>
+          entry.id === intake.id ? { ...entry, id: saved.id } : entry,
+        ),
+      }));
+      showToast('נטילה סומנה!');
+    } catch (error) {
+      console.error('Medication intake save failed:', error);
+      showToast('הנטילה נשמרה מקומית אך לא בענן', 'error');
     }
   };
 
@@ -465,6 +527,29 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
   };
 
   const progress = (value, target) => target > 0 ? Math.min(100, Math.round((value / target) * 100)) : 0;
+  const scheduledMedicationItems = (state.medicationItems || []).filter((item) =>
+    isMedicationScheduled(item, today),
+  );
+  const medicationIntakesToday = (state.medicationIntakes || []).filter((intake) =>
+    intake.date === today,
+  );
+  const completedMedicationIntakes = scheduledMedicationItems.reduce(
+    (total, item) =>
+      total +
+      Array.from({ length: item.dosesPerDay }, (_, doseIndex) =>
+        medicationIntakesToday.some(
+          (intake) => intake.itemId === item.id && intake.doseIndex === doseIndex,
+        ),
+      ).filter(Boolean).length,
+    0,
+  );
+  const plannedMedicationIntakes = scheduledMedicationItems.reduce(
+    (total, item) => total + item.dosesPerDay,
+    0,
+  );
+  const medicationProgress = plannedMedicationIntakes > 0
+    ? Math.round((completedMedicationIntakes / plannedMedicationIntakes) * 100)
+    : 0;
 
   return (
     <section className="tab-panel active">
@@ -491,68 +576,6 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
             </div>
           ))}
         </div>
-      </div>
-
-      <div className="card water-card">
-        <div className="card-header">
-          <h3 className="card-title">שתיית מים</h3>
-          <span className="card-meta">
-            {(waterConsumedMl / 1000).toFixed(waterConsumedMl % 1000 === 0 ? 1 : 2)} / {(waterTargetMl / 1000).toFixed(2)} ליטר
-          </span>
-        </div>
-        <div className="water-progress-track">
-          <div
-            className="water-progress-fill"
-            style={{ width: `${Math.min(100, Math.round((waterConsumedMl / waterTargetMl) * 100))}%` }}
-          />
-        </div>
-        <div className="water-actions">
-          {[250, 500, 1000].map((amountMl) => (
-            <button
-              type="button"
-              key={amountMl}
-              className="btn btn-secondary btn-sm"
-              onClick={() => addWater(amountMl)}
-            >
-              + {amountMl >= 1000 ? '1 ליטר' : `${amountMl} מ"ל`}
-            </button>
-          ))}
-        </div>
-        <div className="grid-2 water-custom">
-          <input
-            type="number"
-            min="1"
-            step="50"
-            className="input input-center"
-            value={customWaterMl}
-            onChange={(event) => setCustomWaterMl(event.target.value)}
-            placeholder="כמות מותאמת (מ״ל)"
-          />
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => addWater(numberOrZero(customWaterMl))}
-          >
-            הוסף מים
-          </button>
-        </div>
-        {waterEntries.length > 0 && (
-          <div className="water-entry-list">
-            {waterEntries.map((entry) => (
-              <div className="water-entry" key={entry.id}>
-                <span>{entry.amountMl} מ״ל</span>
-                <button
-                  type="button"
-                  className="btn-icon-del"
-                  onClick={() => deleteWater(entry.id)}
-                  title="מחק רשומת מים"
-                >
-                  ✕
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
 
       <div className="card">
@@ -868,6 +891,130 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
             </div>
           ))}
         </div>
+      </div>
+
+      <div className="card water-card">
+        <div className="card-header">
+          <h3 className="card-title">שתיית מים</h3>
+          <span className="card-meta">
+            {(waterConsumedMl / 1000).toFixed(waterConsumedMl % 1000 === 0 ? 1 : 2)} / {(waterTargetMl / 1000).toFixed(2)} ליטר
+          </span>
+        </div>
+        <div className="water-progress-track">
+          <div
+            className="water-progress-fill"
+            style={{ width: `${Math.min(100, Math.round((waterConsumedMl / waterTargetMl) * 100))}%` }}
+          />
+        </div>
+        <div className="water-actions">
+          {[250, 500, 1000].map((amountMl) => (
+            <button
+              type="button"
+              key={amountMl}
+              className="btn btn-secondary btn-sm"
+              onClick={() => addWater(amountMl)}
+            >
+              + {amountMl >= 1000 ? '1 ליטר' : `${amountMl} מ"ל`}
+            </button>
+          ))}
+        </div>
+        <div className="grid-2 water-custom">
+          <input
+            type="number"
+            min="1"
+            step="50"
+            className="input input-center"
+            value={customWaterMl}
+            onChange={(event) => setCustomWaterMl(event.target.value)}
+            placeholder="כמות מותאמת (מ״ל)"
+          />
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => addWater(numberOrZero(customWaterMl))}
+          >
+            הוסף מים
+          </button>
+        </div>
+        {waterEntries.length > 0 && (
+          <div className="water-entry-list">
+            {waterEntries.map((entry) => (
+              <div className="water-entry" key={entry.id}>
+                <span>{entry.amountMl} מ״ל</span>
+                <button
+                  type="button"
+                  className="btn-icon-del"
+                  onClick={() => deleteWater(entry.id)}
+                  title="מחק רשומת מים"
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="card medication-card">
+        <div className="card-header">
+          <h3 className="card-title">תרופות ותוספי תזונה</h3>
+          <span className="card-meta">
+            {completedMedicationIntakes} / {plannedMedicationIntakes} נטילות
+          </span>
+        </div>
+        <div className="progress-block">
+          <div className="progress-label-row">
+            <span>התקדמות יומית</span>
+            <span>{medicationProgress}%</span>
+          </div>
+          <div className="progress-track">
+            <div
+              className="progress-fill medication-progress-fill"
+              style={{ width: `${medicationProgress}%` }}
+            />
+          </div>
+        </div>
+
+        {scheduledMedicationItems.length === 0 ? (
+          <div className="empty-state">אין תרופות או תוספים מתוכננים להיום.</div>
+        ) : (
+          <div className="medication-list">
+            {scheduledMedicationItems.map((item) => (
+              <div className="medication-item" key={item.id}>
+                <div className="medication-item-info">
+                  <div className="medication-item-title">
+                    {item.name}
+                    <span className="card-meta"> · {item.itemType === 'medicine' ? 'תרופה' : 'תוסף תזונה'}</span>
+                  </div>
+                  <div className="medication-item-dose">{item.dosage}</div>
+                </div>
+                <div className="dose-check-grid">
+                  {Array.from({ length: item.dosesPerDay }, (_, doseIndex) => {
+                    const checked = medicationIntakesToday.some((intake) =>
+                      intake.itemId === item.id && intake.doseIndex === doseIndex,
+                    );
+                    const time = item.doseTimes?.[doseIndex];
+                    return (
+                      <button
+                        type="button"
+                        key={doseIndex}
+                        className={`dose-check ${checked ? 'checked' : ''}`}
+                        aria-label={`${checked ? 'בטל סימון' : 'סמן'} נטילה ${doseIndex + 1} של ${item.name}`}
+                        onClick={() => toggleMedicationIntake(item, doseIndex)}
+                      >
+                        <span className="dose-check-mark">{checked ? '✓' : ''}</span>
+                        <span className="dose-check-label">
+                          {item.dosesPerDay > 1 ? `נטילה ${doseIndex + 1}` : 'נטילה'}
+                          {time ? ` · ${time}` : ''}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );

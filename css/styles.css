@@ -856,6 +856,124 @@ body {
   border-radius: 12px;
 }
 
+.weekday-row {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.weekday-btn {
+  min-height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.weekday-btn.active {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+}
+
+.dose-time-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.medication-progress-fill {
+  background: linear-gradient(90deg, #059669, #34d399);
+}
+
+.medication-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.medication-item {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #f8fafc;
+  padding: 11px;
+}
+
+.medication-item-info {
+  margin-bottom: 9px;
+}
+
+.medication-item-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.medication-item-dose {
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.dose-check-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dose-check {
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+  padding: 7px 9px;
+  text-align: right;
+}
+
+.dose-check.checked {
+  border-color: #059669;
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.dose-check-mark {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 900;
+}
+
+.dose-check.checked .dose-check-mark {
+  border-color: #059669;
+  background: #059669;
+}
+
+.dose-check-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.badge-muted {
+  background: #e2e8f0;
+  color: var(--text-muted);
+}
+
 /* Chart */
 .chart-box {
   width: 100%;
