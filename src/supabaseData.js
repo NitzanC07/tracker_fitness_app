@@ -939,6 +939,12 @@ export async function updateExerciseConfiguration(userId, configuration) {
 
 export async function deleteExerciseConfiguration(userId, configurationId) {
   const client = requireSupabase();
+  const { error: blockError } = await client
+    .from('block_exercises')
+    .delete()
+    .eq('configuration_id', configurationId);
+  if (blockError) throw blockError;
+
   const { error } = await client
     .from('exercise_configurations')
     .delete()

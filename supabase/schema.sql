@@ -517,7 +517,7 @@ create unique index if not exists workout_blocks_template_position_idx
 create table if not exists public.block_exercises (
   id uuid primary key default gen_random_uuid(),
   block_id uuid not null references public.workout_blocks(id) on delete cascade,
-  configuration_id uuid not null references public.exercise_configurations(id),
+  configuration_id uuid not null references public.exercise_configurations(id) on delete cascade,
   position integer not null,
   target_sets integer,
   target_reps integer,
@@ -540,6 +540,30 @@ create table if not exists public.block_exercises (
 
 create unique index if not exists block_exercises_block_position_idx
   on public.block_exercises(block_id, position);
+
+do $$
+declare
+  constraint_record record;
+begin
+  for constraint_record in
+    select con.conname
+    from pg_constraint con
+    where con.conrelid = 'public.block_exercises'::regclass
+      and con.confrelid = 'public.exercise_configurations'::regclass
+  loop
+    execute format(
+      'alter table public.block_exercises drop constraint %I',
+      constraint_record.conname
+    );
+  end loop;
+
+  alter table public.block_exercises
+    add constraint block_exercises_configuration_id_fkey
+    foreign key (configuration_id)
+    references public.exercise_configurations(id)
+    on delete cascade;
+end;
+$$;
 
 create table if not exists public.workout_sessions (
   id uuid primary key default gen_random_uuid(),

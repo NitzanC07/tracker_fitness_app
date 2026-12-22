@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BUILT_IN_EXERCISES } from '../../data/exercises';
-import { insertExerciseConfiguration } from '../../supabaseData';
+import {
+  deleteExerciseConfiguration,
+  insertExerciseConfiguration,
+} from '../../supabaseData';
 
 const EMPTY_SELECTION = {
   baseExerciseId: '',
@@ -130,6 +133,34 @@ export default function ExerciseBuilder({ state, setState, showToast, cloud }) {
     }
   };
 
+  const removeConfiguration = async (configurationId) => {
+    setSaving(true);
+    try {
+      await deleteExerciseConfiguration(cloud.userId, configurationId);
+      setState((previous) => ({
+        ...previous,
+        exerciseConfigurations: (previous.exerciseConfigurations || []).filter((item) =>
+          item.id !== configurationId,
+        ),
+        workoutTemplates: (previous.workoutTemplates || []).map((template) => ({
+          ...template,
+          blocks: (template.blocks || []).map((block) => ({
+            ...block,
+            exercises: (block.exercises || []).filter((exercise) =>
+              exercise.configurationId !== configurationId,
+            ),
+          })),
+        })),
+      }));
+      showToast('ההרכבה שנשמרה נמחקה', 'success');
+    } catch (error) {
+      console.error('Exercise configuration delete failed:', error);
+      showToast('מחיקת ההרכבה נכשלה', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const renderAttribute = (key, label) => {
     if (!selectedExercise) return null;
     const values = selectedExercise.attributes?.[key] || [];
@@ -164,6 +195,43 @@ export default function ExerciseBuilder({ state, setState, showToast, cloud }) {
 
       {open && (
         <div className="exercise-builder-panel">
+          {(state.exerciseConfigurations || []).length > 0 && (
+            <div className="exercise-builder-saved">
+              <span className="exercise-builder-preview-label">הרכבות שנשמרו</span>
+              <div className="item-list">
+                {(state.exerciseConfigurations || []).map((item) => {
+                  const baseExercise = BUILT_IN_EXERCISES.find(
+                    (exercise) => exercise.id === item.baseExerciseId,
+                  );
+                  const name = [
+                    item.customName || baseExercise?.name || 'תרגיל',
+                    item.equipment,
+                    item.base,
+                    item.grip,
+                    item.position,
+                    item.execution,
+                  ].filter(Boolean).join(' · ');
+                  return (
+                    <div className="list-item" key={item.id}>
+                      <div className="list-item-content">
+                        <div className="list-item-title">{name}</div>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn-icon-del"
+                        onClick={() => removeConfiguration(item.id)}
+                        title="מחק הרכבה"
+                        disabled={saving}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div className="form-group">
             <label className="form-label" htmlFor="exerciseBuilderSearch">בחר תרגיל בסיס או חפש</label>
             <input
