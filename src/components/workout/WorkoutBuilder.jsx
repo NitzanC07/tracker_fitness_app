@@ -8,7 +8,7 @@ const BLOCK_LABELS = {
   superset: 'סופר סט',
 };
 
-export default function WorkoutBuilder({ state, setState, showToast, cloud }) {
+export default function WorkoutBuilder({ state, setState, showToast, cloud, onStartTemplate }) {
   const [open, setOpen] = useState(false);
   const [movementFilter, setMovementFilter] = useState('הכל');
   const [templateName, setTemplateName] = useState('');
@@ -83,6 +83,10 @@ export default function WorkoutBuilder({ state, setState, showToast, cloud }) {
       return;
     }
     const configuration = configurationOptions[0];
+    const baseExercise = BUILT_IN_EXERCISES.find(
+      (item) => item.id === configuration?.baseExerciseId,
+    );
+    const isTimeBased = baseExercise?.measurementType === 'time';
     setBlocks((previous) => previous.map((block) => {
       if (block.id !== blockId) return block;
       return {
@@ -94,8 +98,8 @@ export default function WorkoutBuilder({ state, setState, showToast, cloud }) {
             configurationId: configuration.id,
             position: block.exercises.length,
             targetSets: block.blockType === 'straight' ? 3 : null,
-            targetReps: 10,
-            targetTimeSeconds: null,
+            targetReps: isTimeBased ? null : 10,
+            targetTimeSeconds: isTimeBased ? 60 : null,
             targetWeight: null,
             restBetweenSetsSeconds: block.blockType === 'straight' ? 90 : 0,
             notes: '',
@@ -364,6 +368,13 @@ export default function WorkoutBuilder({ state, setState, showToast, cloud }) {
                       .filter(exerciseMatchesMovementFilter)
                       .map((exercise) => {
                         const exerciseIndex = block.exercises.findIndex((item) => item.id === exercise.id);
+                        const configuration = configurationOptions.find(
+                          (item) => item.id === exercise.configurationId,
+                        );
+                        const baseExercise = BUILT_IN_EXERCISES.find(
+                          (item) => item.id === configuration?.baseExerciseId,
+                        );
+                        const isTimeBased = baseExercise?.measurementType === 'time';
                         return (
                       <div className="block-exercise" key={exercise.id}>
                         <div className="block-exercise-header">
@@ -390,13 +401,25 @@ export default function WorkoutBuilder({ state, setState, showToast, cloud }) {
                               <input type="number" min="1" className="input input-center" value={exercise.targetSets || ''} onChange={(event) => updateExercise(block.id, exercise.id, { targetSets: Math.max(1, Number(event.target.value || 1)) })} />
                             </div>
                           )}
-                          <div>
-                            <label className="form-label">חזרות</label>
-                            <input type="number" min="0" className="input input-center" value={exercise.targetReps || ''} onChange={(event) => updateExercise(block.id, exercise.id, { targetReps: Math.max(0, Number(event.target.value || 0)) })} />
-                          </div>
+                          {!isTimeBased && (
+                            <div>
+                              <label className="form-label">חזרות</label>
+                              <input type="number" min="0" className="input input-center" value={exercise.targetReps || ''} onChange={(event) => updateExercise(block.id, exercise.id, { targetReps: Math.max(0, Number(event.target.value || 0)) })} />
+                            </div>
+                          )}
                           <div>
                             <label className="form-label">מנוחה בין סטים</label>
                             <input type="number" min="0" className="input input-center" value={exercise.restBetweenSetsSeconds} onChange={(event) => updateExercise(block.id, exercise.id, { restBetweenSetsSeconds: Math.max(0, Number(event.target.value || 0)) })} />
+                          </div>
+                        </div>
+                        <div className="grid-2 form-group">
+                          <div>
+                            <label className="form-label">זמן מתוכנן (שניות)</label>
+                            <input type="number" min="0" className="input input-center" value={exercise.targetTimeSeconds || ''} onChange={(event) => updateExercise(block.id, exercise.id, { targetTimeSeconds: Math.max(0, Number(event.target.value || 0)) })} />
+                          </div>
+                          <div>
+                            <label className="form-label">משקל מתוכנן (ק״ג)</label>
+                            <input type="number" min="0" step="0.5" className="input input-center" value={exercise.targetWeight || ''} onChange={(event) => updateExercise(block.id, exercise.id, { targetWeight: Math.max(0, Number(event.target.value || 0)) })} />
                           </div>
                         </div>
                       </div>
@@ -430,7 +453,12 @@ export default function WorkoutBuilder({ state, setState, showToast, cloud }) {
                   {template.description ? ` · ${template.description}` : ''}
                 </div>
               </div>
-              <button type="button" className="btn-icon-del" onClick={() => removeTemplate(template.id)} title="מחק תבנית">✕</button>
+              <div className="workout-block-controls">
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => onStartTemplate?.(template.id)}>
+                  הפעל
+                </button>
+                <button type="button" className="btn-icon-del" onClick={() => removeTemplate(template.id)} title="מחק תבנית">✕</button>
+              </div>
             </div>
           ))}
         </div>

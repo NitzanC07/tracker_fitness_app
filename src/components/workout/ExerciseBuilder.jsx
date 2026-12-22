@@ -15,15 +15,7 @@ const EMPTY_SELECTION = {
 
 function buildAutomaticName(exercise, selection) {
   if (!exercise) return '';
-  const parts = [];
-
-  if (selection.position === 'שכיבה') {
-    if (selection.equipment === 'משקל גוף') parts.push(exercise.name);
-  } else if (selection.position === 'ישיבה') {
-    parts.push(exercise.name);
-  } else {
-    parts.push(exercise.name);
-  }
+  const parts = [exercise.name];
 
   if (selection.base && selection.base !== 'רצפה יציבה') {
     if (selection.base === 'ידיים מוגבהות') parts.push(`עם ידיים מוגבהות`);
@@ -39,21 +31,31 @@ function buildAutomaticName(exercise, selection) {
   return parts.join(' ');
 }
 
-export default function ExerciseBuilder({ state, setState, showToast, cloud, onAddConfiguration }) {
+export default function ExerciseBuilder({ state, setState, showToast, cloud }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('הכל');
   const [selection, setSelection] = useState(EMPTY_SELECTION);
   const [saving, setSaving] = useState(false);
 
   const filteredExercises = useMemo(() => {
     const query = search.trim().toLowerCase();
-    if (!query) return BUILT_IN_EXERCISES;
-    return BUILT_IN_EXERCISES.filter((exercise) =>
-      exercise.name.toLowerCase().includes(query) ||
-      exercise.category.toLowerCase().includes(query) ||
-      exercise.movementPattern.toLowerCase().includes(query),
-    );
-  }, [search]);
+    return BUILT_IN_EXERCISES.filter((exercise) => {
+      const matchesCategory = categoryFilter === 'הכל' ||
+        exercise.category === categoryFilter ||
+        exercise.secondaryMuscles?.includes(categoryFilter);
+      if (!matchesCategory) return false;
+      if (!query) return true;
+      return exercise.name.toLowerCase().includes(query) ||
+        exercise.category.toLowerCase().includes(query) ||
+        exercise.movementPattern.toLowerCase().includes(query) ||
+        exercise.secondaryMuscles?.some((muscle) => muscle.toLowerCase().includes(query));
+    });
+  }, [search, categoryFilter]);
+
+  const categoryOptions = useMemo(() =>
+    ['הכל', ...Array.from(new Set(BUILT_IN_EXERCISES.map((exercise) => exercise.category)))],
+  []);
 
   const selectedExercise = BUILT_IN_EXERCISES.find(
     (exercise) => exercise.id === selection.baseExerciseId,
@@ -128,14 +130,6 @@ export default function ExerciseBuilder({ state, setState, showToast, cloud, onA
     }
   };
 
-  const addToWorkout = () => {
-    if (!configuration) return showToast('נא לבחור תרגיל בסיס', 'error');
-    onAddConfiguration({
-      ...configuration,
-      displayName,
-    });
-  };
-
   const renderAttribute = (key, label) => {
     if (!selectedExercise) return null;
     const values = selectedExercise.attributes?.[key] || [];
@@ -181,6 +175,19 @@ export default function ExerciseBuilder({ state, setState, showToast, cloud, onA
             />
           </div>
 
+          <div className="pill-row" aria-label="סינון לפי קבוצת שרירים">
+            {categoryOptions.map((category) => (
+              <button
+                type="button"
+                key={category}
+                className={`pill-btn ${categoryFilter === category ? 'active' : ''}`}
+                onClick={() => setCategoryFilter(category)}
+              >
+                {category}
+              </button>
+            ))}
+          </div>
+
           <div className="exercise-builder-catalog">
             {filteredExercises.map((exercise) => (
               <button
@@ -223,14 +230,9 @@ export default function ExerciseBuilder({ state, setState, showToast, cloud, onA
                 <strong>{displayName}</strong>
               </div>
 
-              <div className="grid-2">
-                <button type="button" className="btn btn-primary" onClick={addToWorkout}>
-                  הוסף לאימון
-                </button>
-                <button type="button" className="btn btn-secondary" onClick={saveConfiguration} disabled={saving}>
-                  {saving ? 'שומר...' : 'שמור לשימוש חוזר'}
-                </button>
-              </div>
+              <button type="button" className="btn btn-primary btn-block" onClick={saveConfiguration} disabled={saving}>
+                {saving ? 'שומר...' : 'שמור לשימוש חוזר'}
+              </button>
             </>
           )}
         </div>
