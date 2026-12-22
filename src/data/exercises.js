@@ -83,7 +83,7 @@ export const BUILT_IN_EXERCISES = [
     id: 'builtin-row',
     name: 'חתירה',
     category: 'גב',
-    secondaryMuscles: ['יד קדמית', 'ישבן'],
+    secondaryMuscles: ['יד קדמית'],
     movementPattern: 'משיכה בפלג גוף עליון',
     attributes: {
       ...ATTRIBUTES.equipment(['מוט', 'משקולות יד', 'מכונה', 'כבלים', 'גומייה']),
