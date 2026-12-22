@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BUILT_IN_EXERCISES } from '../../data/exercises';
 import { formatDateShort, getTodayStr } from '../../storage';
+import { buildAutomaticName } from './ExerciseBuilder';
 import {
   insertPerformedSet,
   insertWorkout,
@@ -35,6 +36,29 @@ export default function WorkoutPlayer({
 
   const template = (state.workoutTemplates || []).find((item) => item.id === templateId) || null;
   const configurations = state.exerciseConfigurations || [];
+
+  useEffect(() => {
+    if (!('wakeLock' in navigator)) return undefined;
+
+    let wakeLock = null;
+    const requestWakeLock = async () => {
+      try {
+        wakeLock = await navigator.wakeLock.request('screen');
+      } catch (error) {
+        console.warn('Screen wake lock could not be enabled:', error);
+      }
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') requestWakeLock();
+    };
+
+    requestWakeLock();
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      wakeLock?.release();
+    };
+  }, []);
 
   const current = useMemo(() => {
     if (!template) return null;
@@ -169,14 +193,9 @@ export default function WorkoutPlayer({
 
   const getConfigurationName = (configuration, baseExercise) => {
     if (!configuration) return baseExercise?.name || 'תרגיל';
-    const details = [
-      configuration.equipment,
-      configuration.base,
-      configuration.grip,
-      configuration.position,
-      configuration.execution,
-    ].filter(Boolean);
-    return `${configuration.customName || baseExercise?.name || 'תרגיל'}${details.length ? ` · ${details.join(' · ')}` : ''}`;
+    return configuration.customName?.trim() ||
+      buildAutomaticName(baseExercise, configuration) ||
+      'תרגיל';
   };
 
   const advancePosition = () => {
@@ -485,7 +504,9 @@ export default function WorkoutPlayer({
           </div>
 
           <div className="workout-player-current">
-            <span className="exercise-builder-preview-label">תרגיל נוכחי</span>
+            <span className="exercise-builder-preview-label">
+              {restSeconds > 0 ? 'תרגיל הבא' : 'תרגיל נוכחי'}
+            </span>
             <strong>{getConfigurationName(current.configuration, current.baseExercise)}</strong>
           </div>
 
@@ -536,7 +557,7 @@ export default function WorkoutPlayer({
                   <div className="execution-timer-controls">
                     <button
                       type="button"
-                      className="btn btn-secondary btn-sm"
+                      className="execution-timer-start-button"
                       onClick={() => {
                         if (executionTimerSeconds === 0) {
                           setExecutionTimerSeconds(effectiveTargetTime || 60);
@@ -606,7 +627,9 @@ export default function WorkoutPlayer({
                 <input id="actualNotes" className="input" value={actual.notes} onChange={(event) => setActual((previous) => ({ ...previous, notes: event.target.value }))} />
               </div>
 
-              <button type="button" className="btn btn-primary btn-block" onClick={completeSet}>✓ סיים תרגיל/סט</button>
+              <div className="workout-complete-action">
+                <button type="button" className="workout-complete-button" onClick={completeSet}>סיימתי</button>
+              </div>
             </>
           )}
         </div>

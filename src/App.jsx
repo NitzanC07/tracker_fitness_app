@@ -55,6 +55,15 @@ export default function App() {
   }, [state]);
 
   useEffect(() => {
+    document.body.classList.toggle('workout-active', Boolean(activeWorkoutTemplateId));
+    document.documentElement.classList.toggle('workout-active', Boolean(activeWorkoutTemplateId));
+    return () => {
+      document.body.classList.remove('workout-active');
+      document.documentElement.classList.remove('workout-active');
+    };
+  }, [activeWorkoutTemplateId]);
+
+  useEffect(() => {
     if (!session?.user?.id) return;
 
     let cancelled = false;
@@ -132,7 +141,7 @@ export default function App() {
       {!activeWorkoutTemplateId && <AppHeader settings={state.settings} onLogout={logout} />}
       <Toast toast={toast} />
 
-      <main className="container">
+      <main className={activeWorkoutTemplateId ? 'container workout-container' : 'container'}>
         {activeWorkoutTemplateId ? (
           <WorkoutPlayer
             state={state}

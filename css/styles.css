@@ -29,6 +29,13 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+button,
+.btn,
+.workout-complete-button,
+.execution-timer-start-button {
+  font-family: inherit;
+}
+
 body {
   margin: 0;
   padding: 0;
@@ -44,6 +51,16 @@ body {
   direction: rtl;
   min-height: 100vh;
   padding-bottom: calc(var(--nav-height) + 24px);
+}
+
+html.workout-active,
+body.workout-active {
+  overscroll-behavior-y: contain;
+}
+
+body.workout-active {
+  padding-bottom: 0;
+  overflow-x: hidden;
 }
 
 /* Header */
@@ -188,6 +205,12 @@ body {
   max-width: 600px;
   margin: 0 auto;
   padding: 16px;
+}
+
+.workout-container {
+  max-width: none;
+  width: 100%;
+  padding: 8px 12px;
 }
 
 .tab-panel {
@@ -1200,6 +1223,25 @@ body {
   gap: 6px;
 }
 
+.execution-timer-start-button {
+  min-width: 116px;
+  min-height: 44px;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--primary-dark);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(248, 173, 0, 0.38);
+}
+
+.execution-timer-start-button:active {
+  background: #e79e00;
+  transform: scale(0.97);
+}
+
 .workout-player-complete {
   align-items: center;
   padding: 16px;
@@ -1209,7 +1251,85 @@ body {
 }
 
 .workout-execution-screen {
-  min-height: calc(100vh - 24px);
+  min-height: calc(100vh - 16px);
+  min-height: calc(100dvh - 16px);
+  height: 100%;
+  font-family: inherit;
+}
+
+.workout-execution-screen button,
+.workout-execution-screen input,
+.workout-execution-screen select,
+.workout-execution-screen textarea,
+.workout-execution-screen .workout-target-values,
+.workout-execution-screen .workout-target-summary {
+  font-family: inherit;
+}
+
+.workout-execution-screen > .card {
+  min-height: calc(100vh - 16px);
+  min-height: calc(100dvh - 16px);
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.workout-execution-screen .workout-player-active {
+  flex: 1;
+  width: 100%;
+  gap: 12px;
+}
+
+.workout-execution-screen .workout-player-current {
+  width: 100%;
+  padding: 16px;
+  text-align: center;
+  align-items: center;
+}
+
+.workout-execution-screen .workout-player-current strong {
+  font-size: 1.35rem;
+  line-height: 1.35;
+}
+
+.workout-execution-screen .workout-target-summary,
+.workout-execution-screen .rest-timer,
+.workout-execution-screen .execution-timer,
+.workout-execution-screen .workout-actual-grid,
+.workout-execution-screen .form-group,
+.workout-execution-screen .btn-block {
+  width: 100%;
+}
+
+.workout-complete-action {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  margin-top: 8px;
+}
+
+.workout-complete-button {
+  width: 112px;
+  height: 112px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--primary-dark);
+  font-family: inherit;
+  font-size: 1.08rem;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(248, 173, 0, 0.35);
+  transition:
+    transform 0.15s ease,
+    background 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.workout-complete-button:active {
+  transform: scale(0.96);
+  background: #e79e00;
+  box-shadow: 0 4px 12px rgba(248, 173, 0, 0.28);
 }
 
 .workout-summary-list {

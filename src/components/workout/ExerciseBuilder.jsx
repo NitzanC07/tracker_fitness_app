@@ -16,7 +16,7 @@ const EMPTY_SELECTION = {
   isFavorite: false,
 };
 
-function buildAutomaticName(exercise, selection) {
+export function buildAutomaticName(exercise, selection) {
   if (!exercise) return '';
   const parts = [exercise.name];
 
