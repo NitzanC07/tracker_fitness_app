@@ -7,6 +7,7 @@ import WorkoutsScreen from './screens/WorkoutsScreen';
 import NutritionScreen from './screens/NutritionScreen';
 import SummaryScreen from './screens/SummaryScreen';
 import SettingsScreen from './screens/SettingsScreen';
+import WorkoutPlayer from './components/workout/WorkoutPlayer';
 import { loadState, persistState } from './storage';
 import { isSupabaseConfigured, supabase } from './supabase';
 import { loadCloudState, migrateLocalState } from './supabaseData';
@@ -28,6 +29,7 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [dataLoading, setDataLoading] = useState(true);
+  const [activeWorkoutTemplateId, setActiveWorkoutTemplateId] = useState(null);
   const toastTimer = useRef(null);
 
   useEffect(() => {
@@ -68,7 +70,11 @@ export default function App() {
           cloudState.mealTemplates.length ||
           cloudState.weights.length ||
           cloudState.medicationItems?.length ||
-          cloudState.medicationIntakes?.length;
+          cloudState.medicationIntakes?.length ||
+          cloudState.exerciseConfigurations?.length ||
+          cloudState.workoutTemplates?.length ||
+          cloudState.workoutSessions?.length ||
+          cloudState.performedSets?.length;
 
         if (!hasCloudData && !localStorage.getItem(migrationKey)) {
           await migrateLocalState(session.user.id, loadState());
@@ -123,15 +129,32 @@ export default function App() {
 
   return (
     <>
-      <AppHeader settings={state.settings} onLogout={logout} />
+      {!activeWorkoutTemplateId && <AppHeader settings={state.settings} onLogout={logout} />}
       <Toast toast={toast} />
 
       <main className="container">
+        {activeWorkoutTemplateId ? (
+          <WorkoutPlayer
+            state={state}
+            setState={setState}
+            showToast={showToast}
+            cloud={cloud}
+            templateId={activeWorkoutTemplateId}
+            onExit={() => setActiveWorkoutTemplateId(null)}
+          />
+        ) : (
+          <>
         {state.settings.userName && (
           <div className="connected-user">שלום {state.settings.userName}</div>
         )}
         {activeTab === 'workouts' && (
-          <WorkoutsScreen state={state} setState={setState} showToast={showToast} cloud={cloud} />
+          <WorkoutsScreen
+            state={state}
+            setState={setState}
+            showToast={showToast}
+            cloud={cloud}
+            onStartTemplate={setActiveWorkoutTemplateId}
+          />
         )}
         {activeTab === 'nutrition' && (
           <NutritionScreen state={state} setState={setState} showToast={showToast} cloud={cloud} />
@@ -142,9 +165,11 @@ export default function App() {
         {activeTab === 'settings' && (
           <SettingsScreen state={state} setState={setState} showToast={showToast} cloud={cloud} />
         )}
+          </>
+        )}
       </main>
 
-      <BottomNavigation activeTab={activeTab} onChange={switchTab} />
+      {!activeWorkoutTemplateId && <BottomNavigation activeTab={activeTab} onChange={switchTab} />}
     </>
   );
 }

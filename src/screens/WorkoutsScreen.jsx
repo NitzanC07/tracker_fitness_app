@@ -1,79 +1,22 @@
 import { useState } from 'react';
 import { formatDateShort, getTodayStr } from '../storage';
-import { deleteRow, insertExercise, insertWorkout } from '../supabaseData';
+import { deleteRow, insertWorkout } from '../supabaseData';
 import { numberOrZero } from '../utils/format';
-import ExerciseNameField from '../components/workout/ExerciseNameField';
-import { BUILT_IN_EXERCISES } from '../data/exercises';
+import ExerciseBuilder from '../components/workout/ExerciseBuilder';
+import WorkoutBuilder from '../components/workout/WorkoutBuilder';
 
-export default function WorkoutsScreen({ state, setState, showToast, cloud }) {
+export default function WorkoutsScreen({ state, setState, showToast, cloud, onStartTemplate }) {
   const [mode, setMode] = useState('strength');
-  const [location, setLocation] = useState('חדר כושר');
-  const [unit, setUnit] = useState('weight');
   const [cardioType, setCardioType] = useState('ריצה');
-  const [strength, setStrength] = useState({ name: '', value: '', sets: '3', reps: '', notes: '' });
   const [cardio, setCardio] = useState({ distance: '', duration: '', notes: '' });
-
-  const addStrength = async () => {
-    const name = strength.name.trim();
-    if (!name) return showToast('נא להזין שם תרגיל', 'error');
-    const entry = {
-      id: Date.now().toString(),
-      date: getTodayStr(),
-      timestamp: new Date().toISOString(),
-      type: 'כוח',
-      location,
-      name,
-      unit: unit === 'weight' ? 'ק״ג' : 'שניות',
-      value: numberOrZero(strength.value),
-      sets: numberOrZero(strength.sets) || 1,
-      reps: unit === 'time' ? '' : numberOrZero(strength.reps),
-      distance: '',
-      duration: '',
-      notes: strength.notes.trim(),
-    };
-    setState((prev) => ({ ...prev, workouts: [entry, ...prev.workouts] }));
-    setStrength({ name: '', value: '', sets: '3', reps: '', notes: '' });
-
-    const isBuiltIn = BUILT_IN_EXERCISES.some(
-      (exercise) => exercise.name.trim().toLowerCase() === name.toLowerCase(),
-    );
-    const isCustom = (state.exercises || []).some(
-      (exercise) => exercise.name.trim().toLowerCase() === name.toLowerCase(),
-    );
-    if (!isBuiltIn && !isCustom) {
-      try {
-        const exercise = await insertExercise(cloud.userId, name);
-        if (exercise) {
-          setState((prev) => ({
-            ...prev,
-            exercises: [
-              ...prev.exercises,
-              { id: exercise.id, name: exercise.name, category: exercise.category },
-            ],
-          }));
-        }
-      } catch (error) {
-        console.error('Custom exercise save failed:', error);
-      }
-    }
-
-    try {
-      const saved = await insertWorkout(cloud.userId, entry);
-      setState((prev) => ({
-        ...prev,
-        workouts: prev.workouts.map((item) => item.id === entry.id ? { ...item, id: saved.id } : item),
-      }));
-      showToast('התרגיל נשמר!', 'success');
-    } catch (error) {
-      console.error('Workout save failed:', error);
-      showToast('האימון נשמר מקומית אך לא בענן', 'error');
-    }
-  };
 
   const addCardio = async () => {
     const distance = numberOrZero(cardio.distance);
     const duration = numberOrZero(cardio.duration);
-    if (distance <= 0 && duration <= 0) return showToast('נא להזין מרחק או זמן', 'error');
+    if (distance <= 0 && duration <= 0) {
+      return showToast('נא להזין מרחק או זמן', 'error');
+    }
+
     const entry = {
       id: Date.now().toString(),
       date: getTodayStr(),
@@ -89,13 +32,17 @@ export default function WorkoutsScreen({ state, setState, showToast, cloud }) {
       duration,
       notes: cardio.notes.trim(),
     };
+
     setState((prev) => ({ ...prev, workouts: [entry, ...prev.workouts] }));
     setCardio({ distance: '', duration: '', notes: '' });
+
     try {
       const saved = await insertWorkout(cloud.userId, entry);
       setState((prev) => ({
         ...prev,
-        workouts: prev.workouts.map((item) => item.id === entry.id ? { ...item, id: saved.id } : item),
+        workouts: prev.workouts.map((item) =>
+          item.id === entry.id ? { ...item, id: saved.id } : item,
+        ),
       }));
       showToast('אימון אירובי נשמר!', 'success');
     } catch (error) {
@@ -116,74 +63,99 @@ export default function WorkoutsScreen({ state, setState, showToast, cloud }) {
   return (
     <section className="tab-panel active">
       <div className="card">
-        <div className="card-header"><h2 className="card-title">תיעוד אימון חדש</h2></div>
         <div className="segmented">
-          <button type="button" className={`seg-btn ${mode === 'strength' ? 'active' : ''}`} onClick={() => setMode('strength')}>💪 אימון כוח</button>
-          <button type="button" className={`seg-btn ${mode === 'cardio' ? 'active' : ''}`} onClick={() => setMode('cardio')}>🏃 אירובי</button>
+          <button
+            type="button"
+            className={`seg-btn ${mode === 'strength' ? 'active' : ''}`}
+            onClick={() => setMode('strength')}
+          >
+            💪 אימון כוח
+          </button>
+          <button
+            type="button"
+            className={`seg-btn ${mode === 'cardio' ? 'active' : ''}`}
+            onClick={() => setMode('cardio')}
+          >
+            🏃 אירובי
+          </button>
         </div>
+      </div>
 
-        {mode === 'strength' && (
-          <div>
-            <label className="form-label">מיקום האימון</label>
-            <div className="pill-row">
-              {['חדר כושר', 'בית', 'בחוץ'].map((item) => (
-                <button type="button" key={item} className={`pill-btn ${location === item ? 'active' : ''}`} onClick={() => setLocation(item)}>{item}</button>
-              ))}
-            </div>
-            <div className="form-group">
-              <label className="form-label" htmlFor="exName">שם התרגיל</label>
-              <ExerciseNameField
-                value={strength.name}
-                customExercises={state.exercises}
-                onChange={(name) => setStrength({ ...strength, name })}
-              />
-            </div>
-            <label className="form-label">אופן מדידה</label>
-            <div className="segmented" style={{ marginBottom: 12 }}>
-              <button type="button" className={`seg-btn ${unit === 'weight' ? 'active' : ''}`} onClick={() => setUnit('weight')}>משקל (ק״ג)</button>
-              <button type="button" className={`seg-btn ${unit === 'time' ? 'active' : ''}`} onClick={() => setUnit('time')}>זמן (שניות)</button>
-            </div>
-            <div className={`${unit === 'weight' ? 'grid-3' : 'grid-2'} form-group`}>
-              <div>
-                <label className="form-label" htmlFor="exValue">{unit === 'weight' ? 'משקל (ק״ג)' : 'זמן (שניות)'}</label>
-                <input id="exValue" type="number" step="0.5" min="0" className="input input-center" value={strength.value} onChange={(e) => setStrength({ ...strength, value: e.target.value })} placeholder={unit === 'weight' ? '20' : '40'} />
-              </div>
-              <div>
-                <label className="form-label" htmlFor="exSets">סטים</label>
-                <input id="exSets" type="number" min="1" className="input input-center" value={strength.sets} onChange={(e) => setStrength({ ...strength, sets: e.target.value })} />
-              </div>
-              {unit === 'weight' && (
-                <div>
-                  <label className="form-label" htmlFor="exReps">חזרות</label>
-                  <input id="exReps" type="number" min="0" className="input input-center" value={strength.reps} onChange={(e) => setStrength({ ...strength, reps: e.target.value })} placeholder="10" />
-                </div>
-              )}
-            </div>
-            <div className="form-group">
-              <label className="form-label" htmlFor="exNotes">הערה קצרה (אופציונלי)</label>
-              <input id="exNotes" className="input" value={strength.notes} onChange={(e) => setStrength({ ...strength, notes: e.target.value })} placeholder="לדוגמה: מנוחה קצרה, הרגשתי חזק..." />
-            </div>
-            <button type="button" className="btn btn-primary btn-block" onClick={addStrength}>+ שמור תרגיל כוח</button>
+      {mode === 'strength' && (
+        <>
+          <div className="card">
+            <ExerciseBuilder
+              state={state}
+              setState={setState}
+              showToast={showToast}
+              cloud={cloud}
+            />
           </div>
-        )}
+          <WorkoutBuilder
+            state={state}
+            setState={setState}
+            showToast={showToast}
+            cloud={cloud}
+            onStartTemplate={onStartTemplate}
+          />
+        </>
+      )}
 
-        {mode === 'cardio' && (
-          <div>
+      {mode === 'cardio' && (
+        <div className="card">
+          <div className="card-header"><h2 className="card-title">תיעוד אימון אירובי</h2></div>
             <label className="form-label">סוג פעילות</label>
             <div className="pill-row">
               {['ריצה', 'הליכה', 'אופניים', 'אחר'].map((item) => (
-                <button type="button" key={item} className={`pill-btn ${cardioType === item ? 'active' : ''}`} onClick={() => setCardioType(item)}>{item}</button>
+                <button
+                  type="button"
+                  key={item}
+                  className={`pill-btn ${cardioType === item ? 'active' : ''}`}
+                  onClick={() => setCardioType(item)}
+                >
+                  {item}
+                </button>
               ))}
             </div>
             <div className="grid-2 form-group">
-              <div><label className="form-label" htmlFor="cardioDistance">מרחק (ק״מ)</label><input id="cardioDistance" type="number" step="0.1" min="0" className="input input-center" value={cardio.distance} onChange={(e) => setCardio({ ...cardio, distance: e.target.value })} /></div>
-              <div><label className="form-label" htmlFor="cardioDuration">זמן (דקות)</label><input id="cardioDuration" type="number" min="0" className="input input-center" value={cardio.duration} onChange={(e) => setCardio({ ...cardio, duration: e.target.value })} /></div>
+              <div>
+                <label className="form-label" htmlFor="cardioDistance">מרחק (ק״מ)</label>
+                <input
+                  id="cardioDistance"
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  className="input input-center"
+                  value={cardio.distance}
+                  onChange={(event) => setCardio({ ...cardio, distance: event.target.value })}
+                />
+              </div>
+              <div>
+                <label className="form-label" htmlFor="cardioDuration">זמן (דקות)</label>
+                <input
+                  id="cardioDuration"
+                  type="number"
+                  min="0"
+                  className="input input-center"
+                  value={cardio.duration}
+                  onChange={(event) => setCardio({ ...cardio, duration: event.target.value })}
+                />
+              </div>
             </div>
-            <div className="form-group"><label className="form-label" htmlFor="cardioNotes">הערות (אופציונלי)</label><input id="cardioNotes" className="input" value={cardio.notes} onChange={(e) => setCardio({ ...cardio, notes: e.target.value })} /></div>
-            <button type="button" className="btn btn-primary btn-block" onClick={addCardio}>+ שמור אימון אירובי</button>
-          </div>
-        )}
-      </div>
+            <div className="form-group">
+              <label className="form-label" htmlFor="cardioNotes">הערות (אופציונלי)</label>
+              <input
+                id="cardioNotes"
+                className="input"
+                value={cardio.notes}
+                onChange={(event) => setCardio({ ...cardio, notes: event.target.value })}
+              />
+            </div>
+            <button type="button" className="btn btn-primary btn-block" onClick={addCardio}>
+              + שמור אימון אירובי
+            </button>
+        </div>
+      )}
 
       <div className="card">
         <div className="card-header"><h3 className="card-title">אימונים אחרונים</h3><span className="card-meta">{state.workouts.length} רשומות</span></div>

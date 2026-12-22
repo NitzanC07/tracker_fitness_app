@@ -436,6 +436,312 @@ create policy "Users manage their nutrition entry items"
     )
   );
 
+create table if not exists public.base_exercises (
+  id text primary key,
+  name text not null,
+  primary_muscle_group text not null,
+  secondary_muscle_groups text[] not null default '{}',
+  movement_pattern text not null,
+  attributes jsonb not null default '{}'::jsonb,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint base_exercises_name_not_blank check (btrim(name) <> '')
+);
+
+create table if not exists public.exercise_configurations (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  base_exercise_id text not null references public.base_exercises(id),
+  equipment text,
+  base text,
+  grip text,
+  position text,
+  execution text,
+  custom_name text,
+  is_favorite boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint exercise_configurations_name_optional
+    check (custom_name is null or btrim(custom_name) <> '')
+);
+
+create unique index if not exists exercise_configurations_unique_variant_idx
+  on public.exercise_configurations (
+    user_id,
+    base_exercise_id,
+    coalesce(equipment, ''),
+    coalesce(base, ''),
+    coalesce(grip, ''),
+    coalesce(position, ''),
+    coalesce(execution, ''),
+    coalesce(custom_name, '')
+  );
+
+create table if not exists public.workout_templates (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  name text not null,
+  description text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint workout_templates_name_not_blank check (btrim(name) <> '')
+);
+
+create table if not exists public.workout_blocks (
+  id uuid primary key default gen_random_uuid(),
+  template_id uuid not null references public.workout_templates(id) on delete cascade,
+  block_type text not null,
+  position integer not null,
+  rounds integer not null default 1,
+  rest_between_exercises_seconds integer not null default 0,
+  rest_between_rounds_seconds integer not null default 0,
+  rest_between_blocks_seconds integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint workout_blocks_valid_type
+    check (block_type in ('straight', 'circuit', 'superset')),
+  constraint workout_blocks_valid_position check (position >= 0),
+  constraint workout_blocks_valid_rounds check (rounds >= 1),
+  constraint workout_blocks_valid_rests
+    check (
+        rest_between_exercises_seconds >= 0
+        and rest_between_rounds_seconds >= 0
+        and rest_between_blocks_seconds >= 0
+    )
+);
+
+create unique index if not exists workout_blocks_template_position_idx
+  on public.workout_blocks(template_id, position);
+
+create table if not exists public.block_exercises (
+  id uuid primary key default gen_random_uuid(),
+  block_id uuid not null references public.workout_blocks(id) on delete cascade,
+  configuration_id uuid not null references public.exercise_configurations(id),
+  position integer not null,
+  target_sets integer,
+  target_reps integer,
+  target_time_seconds integer,
+  target_weight numeric,
+  rest_between_sets_seconds integer not null default 0,
+  notes text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint block_exercises_valid_position check (position >= 0),
+  constraint block_exercises_valid_targets
+    check (
+        (target_sets is null or target_sets >= 1)
+        and (target_reps is null or target_reps >= 0)
+        and (target_time_seconds is null or target_time_seconds >= 0)
+        and (target_weight is null or target_weight >= 0)
+        and rest_between_sets_seconds >= 0
+    )
+);
+
+create unique index if not exists block_exercises_block_position_idx
+  on public.block_exercises(block_id, position);
+
+create table if not exists public.workout_sessions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  template_id uuid references public.workout_templates(id) on delete set null,
+  name_snapshot text not null,
+  structure_snapshot jsonb not null default '{}'::jsonb,
+  started_at timestamptz not null,
+  ended_at timestamptz,
+  status text not null default 'in_progress',
+  created_at timestamptz not null default now(),
+  constraint workout_sessions_valid_status
+    check (status in ('in_progress', 'completed', 'cancelled')),
+  constraint workout_sessions_valid_times
+    check (ended_at is null or ended_at >= started_at)
+);
+
+create table if not exists public.performed_sets (
+  id uuid primary key default gen_random_uuid(),
+  session_id uuid not null references public.workout_sessions(id) on delete cascade,
+  block_id uuid references public.workout_blocks(id) on delete set null,
+  block_exercise_id uuid references public.block_exercises(id) on delete set null,
+  configuration_id uuid references public.exercise_configurations(id) on delete set null,
+  round_number integer,
+  set_number integer,
+  actual_reps integer,
+  actual_time_seconds integer,
+  actual_weight numeric,
+  status text not null default 'completed',
+  notes text not null default '',
+  completed_at timestamptz,
+  created_at timestamptz not null default now(),
+  constraint performed_sets_valid_numbers
+    check (
+        (round_number is null or round_number >= 1)
+        and (set_number is null or set_number >= 1)
+        and (actual_reps is null or actual_reps >= 0)
+        and (actual_time_seconds is null or actual_time_seconds >= 0)
+        and (actual_weight is null or actual_weight >= 0)
+    ),
+  constraint performed_sets_valid_status
+    check (status in ('completed', 'skipped'))
+);
+
+alter table public.workouts
+  add column if not exists base_exercise_id text references public.base_exercises(id) on delete set null;
+
+alter table public.workouts
+  add column if not exists configuration_id uuid references public.exercise_configurations(id) on delete set null;
+
+alter table public.workouts
+  add column if not exists configuration_snapshot jsonb;
+
+alter table public.workouts
+  add column if not exists is_legacy boolean not null default false;
+
+create index if not exists workouts_base_exercise_idx
+  on public.workouts(base_exercise_id);
+
+create index if not exists workouts_configuration_idx
+  on public.workouts(configuration_id);
+
+grant select on public.base_exercises to authenticated;
+grant select, insert, update, delete on public.exercise_configurations to authenticated;
+grant select, insert, update, delete on public.workout_templates to authenticated;
+grant select, insert, update, delete on public.workout_blocks to authenticated;
+grant select, insert, update, delete on public.block_exercises to authenticated;
+grant select, insert, update, delete on public.workout_sessions to authenticated;
+grant select, insert, update, delete on public.performed_sets to authenticated;
+
+alter table public.base_exercises enable row level security;
+alter table public.exercise_configurations enable row level security;
+alter table public.workout_templates enable row level security;
+alter table public.workout_blocks enable row level security;
+alter table public.block_exercises enable row level security;
+alter table public.workout_sessions enable row level security;
+alter table public.performed_sets enable row level security;
+
+drop policy if exists "Authenticated users read base exercises" on public.base_exercises;
+create policy "Authenticated users read base exercises"
+  on public.base_exercises
+  for select
+  using (is_active = true);
+
+drop policy if exists "Users manage their exercise configurations" on public.exercise_configurations;
+create policy "Users manage their exercise configurations"
+  on public.exercise_configurations
+  for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Users manage their workout templates" on public.workout_templates;
+create policy "Users manage their workout templates"
+  on public.workout_templates
+  for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Users manage their workout blocks" on public.workout_blocks;
+create policy "Users manage their workout blocks"
+  on public.workout_blocks
+  for all
+  using (
+    exists (
+        select 1
+        from public.workout_templates
+        where public.workout_templates.id = public.workout_blocks.template_id
+          and public.workout_templates.user_id = auth.uid()
+    )
+  )
+  with check (
+    exists (
+        select 1
+        from public.workout_templates
+        where public.workout_templates.id = public.workout_blocks.template_id
+          and public.workout_templates.user_id = auth.uid()
+    )
+  );
+
+drop policy if exists "Users manage their block exercises" on public.block_exercises;
+create policy "Users manage their block exercises"
+  on public.block_exercises
+  for all
+  using (
+    exists (
+        select 1
+        from public.workout_blocks
+        join public.workout_templates
+          on public.workout_templates.id = public.workout_blocks.template_id
+        where public.workout_blocks.id = public.block_exercises.block_id
+          and public.workout_templates.user_id = auth.uid()
+    )
+  )
+  with check (
+    exists (
+        select 1
+        from public.workout_blocks
+        join public.workout_templates
+          on public.workout_templates.id = public.workout_blocks.template_id
+        where public.workout_blocks.id = public.block_exercises.block_id
+          and public.workout_templates.user_id = auth.uid()
+    )
+  );
+
+drop policy if exists "Users manage their workout sessions" on public.workout_sessions;
+create policy "Users manage their workout sessions"
+  on public.workout_sessions
+  for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Users manage their performed sets" on public.performed_sets;
+create policy "Users manage their performed sets"
+  on public.performed_sets
+  for all
+  using (
+    exists (
+        select 1
+        from public.workout_sessions
+        where public.workout_sessions.id = public.performed_sets.session_id
+          and public.workout_sessions.user_id = auth.uid()
+    )
+  )
+  with check (
+    exists (
+        select 1
+        from public.workout_sessions
+        where public.workout_sessions.id = public.performed_sets.session_id
+          and public.workout_sessions.user_id = auth.uid()
+    )
+  );
+
+insert into public.base_exercises (
+  id, name, primary_muscle_group, secondary_muscle_groups, movement_pattern, attributes
+) values
+  ('builtin-squat', 'סקוואט', 'רגליים', array['ישבן','מותניים'], 'דחיפה בפלג גוף תחתון', '{"equipment":["משקל גוף","מוט","משקולות יד","קטלבל","גומייה","מכונה"],"base":["רצפה יציבה","בוסו"],"position":["עמידה"],"execution":["דו-צדדי","חד-צדדי"]}'::jsonb),
+  ('builtin-bench-press', 'לחיצת חזה', 'חזה', array['יד אחורית','כתפיים'], 'דחיפה בפלג גוף עליון', '{"equipment":["מוט","משקולות יד","מכונה","כבלים"],"base":["ספסל שטוח","ספסל בשיפוע חיובי","ספסל בשיפוע שלילי"],"grip":["רגילה","צרה","רחבה","ניטרלית"],"position":["שכיבה"],"execution":["דו-צדדי"]}'::jsonb),
+  ('builtin-deadlift', 'דדליפט', 'גב ורגליים', array['ישבן','מותניים'], 'משיכה / ציר ירך בפלג גוף תחתון', '{"equipment":["מוט","משקולות יד","קטלבל","מכונה"],"base":["רצפה יציבה"],"grip":["רגילה","הפוכה","ניטרלית"],"position":["עמידה"],"execution":["דו-צדדי"]}'::jsonb),
+  ('builtin-pull-up', 'מתח', 'גב', array['יד קדמית'], 'משיכה בפלג גוף עליון', '{"equipment":["משקל גוף","משקולות יד"],"base":["רצפה יציבה"],"grip":["רגילה","רחבה","ניטרלית","הפוכה"],"position":["עמידה"],"execution":["דו-צדדי"]}'::jsonb),
+  ('builtin-row', 'חתירה', 'גב', array['יד קדמית','ישבן'], 'משיכה בפלג גוף עליון', '{"equipment":["מוט","משקולות יד","מכונה","כבלים","גומייה"],"base":["רצפה יציבה","ספסל שטוח"],"grip":["רגילה","צרה","רחבה","ניטרלית"],"position":["עמידה","ישיבה"],"execution":["דו-צדדי","חד-צדדי"]}'::jsonb),
+  ('builtin-shoulder-press', 'לחיצת כתפיים', 'כתפיים', array['יד אחורית'], 'דחיפה בפלג גוף עליון', '{"equipment":["מוט","משקולות יד","מכונה","כבלים"],"base":["רצפה יציבה","ספסל שטוח"],"grip":["רגילה","ניטרלית"],"position":["עמידה","ישיבה"],"execution":["דו-צדדי"]}'::jsonb),
+  ('builtin-lunge', 'מכרעים', 'רגליים', array['ישבן'], 'דחיפה בפלג גוף תחתון', '{"equipment":["משקל גוף","משקולות יד","מוט","קטלבל"],"base":["רצפה יציבה","בוסו"],"position":["עמידה"],"execution":["דו-צדדי","חד-צדדי","לסירוגין"]}'::jsonb),
+  ('builtin-leg-press', 'לחיצת רגליים', 'רגליים', array['ישבן'], 'דחיפה בפלג גוף תחתון', '{"equipment":["מכונה"],"base":["רצפה יציבה"],"position":["ישיבה"],"execution":["דו-צדדי","חד-צדדי"]}'::jsonb),
+  ('builtin-leg-curl', 'כיפוף רגליים', 'רגליים אחוריות', array[]::text[], 'משיכה / ציר ירך בפלג גוף תחתון', '{"equipment":["מכונה"],"base":["רצפה יציבה","ספסל שטוח"],"position":["שכיבה","ישיבה"],"execution":["דו-צדדי","חד-צדדי"]}'::jsonb),
+  ('builtin-leg-extension', 'פישוק רגליים', 'רגליים קדמיות', array[]::text[], 'דחיפה בפלג גוף תחתון', '{"equipment":["מכונה"],"base":["רצפה יציבה"],"position":["ישיבה"],"execution":["דו-צדדי","חד-צדדי"]}'::jsonb),
+  ('builtin-bicep-curl', 'כפיפת יד קדמית', 'זרועות', array['כתפיים'], 'משיכה בפלג גוף עליון', '{"equipment":["מוט","משקולות יד","מכונה","כבלים","גומייה"],"base":["רצפה יציבה","ספסל שטוח"],"grip":["רגילה","רחבה","צרה","ניטרלית"],"position":["עמידה","ישיבה"],"execution":["דו-צדדי","חד-צדדי","לסירוגין"]}'::jsonb),
+  ('builtin-tricep-extension', 'פשיטת יד אחורית', 'זרועות', array['כתפיים'], 'דחיפה בפלג גוף עליון', '{"equipment":["מוט","משקולות יד","מכונה","כבלים","גומייה"],"base":["רצפה יציבה","ספסל שטוח"],"grip":["רגילה","ניטרלית"],"position":["עמידה","ישיבה"],"execution":["דו-צדדי","חד-צדדי"]}'::jsonb),
+  ('builtin-lateral-raise', 'הרמת צד', 'כתפיים', array[]::text[], 'דחיפה בפלג גוף עליון', '{"equipment":["משקולות יד","כבלים","גומייה"],"base":["רצפה יציבה"],"position":["עמידה","ישיבה"],"execution":["דו-צדדי","חד-צדדי","לסירוגין"]}'::jsonb),
+  ('builtin-plank', 'פלאנק', 'ליבה', array['כתפיים'], 'ליבה וייצוב', '{"equipment":["משקל גוף"],"base":["רצפה יציבה","בוסו"],"position":["שכיבה"],"execution":["דו-צדדי"]}'::jsonb),
+  ('builtin-crunch', 'כפיפות בטן', 'ליבה', array[]::text[], 'ליבה וייצוב', '{"equipment":["משקל גוף","משקולות יד"],"base":["רצפה יציבה","בוסו"],"position":["שכיבה"],"execution":["דו-צדדי"]}'::jsonb),
+  ('builtin-russian-twist', 'טוויסט רוסי', 'ליבה', array[]::text[], 'ליבה וייצוב', '{"equipment":["משקל גוף","משקולות יד","קטלבל"],"base":["רצפה יציבה"],"position":["ישיבה"],"execution":["דו-צדדי","לסירוגין"]}'::jsonb),
+  ('builtin-push-up', 'שכיבות שמיכה', 'חזה', array['יד אחורית','כתפיים','ליבה'], 'דחיפה בפלג גוף עליון', '{"equipment":["משקל גוף"],"base":["רצפה יציבה","ידיים מוגבהות","בוסו"],"grip":["רגילה","רחבה","צרה"],"position":["שכיבה"],"execution":["דו-צדדי"]}'::jsonb),
+  ('builtin-dip', 'מקבילים', 'חזה וזרועות', array['יד אחורית','כתפיים'], 'דחיפה בפלג גוף עליון', '{"equipment":["משקל גוף"],"base":["רצפה יציבה"],"grip":["רגילה","ניטרלית"],"position":["עמידה"],"execution":["דו-צדדי"]}'::jsonb)
+on conflict (id) do update set
+  name = excluded.name,
+  primary_muscle_group = excluded.primary_muscle_group,
+  secondary_muscle_groups = excluded.secondary_muscle_groups,
+  movement_pattern = excluded.movement_pattern,
+  attributes = excluded.attributes,
+  is_active = true,
+  updated_at = now();
+
 create table if not exists public.medication_items (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,

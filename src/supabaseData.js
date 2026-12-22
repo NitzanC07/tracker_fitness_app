@@ -11,7 +11,7 @@ export async function loadCloudState(userId) {
   const weekStart = new Date();
   weekStart.setDate(weekStart.getDate() - 6);
   const weekStartStr = `${weekStart.getFullYear()}-${String(weekStart.getMonth() + 1).padStart(2, '0')}-${String(weekStart.getDate()).padStart(2, '0')}`;
-  const [profileResult, workoutsResult, favoritesResult, nutritionResult, weightsResult, exercisesResult, nutritionItemsResult, templatesResult, templateItemsResult, waterResult, medicationItemsResult, medicationIntakesResult] =
+  const [profileResult, workoutsResult, favoritesResult, nutritionResult, weightsResult, exercisesResult, nutritionItemsResult, templatesResult, templateItemsResult, waterResult, medicationItemsResult, medicationIntakesResult, exerciseConfigurationsResult, workoutTemplatesResult, workoutBlocksResult, blockExercisesResult, workoutSessionsResult, performedSetsResult] =
     await Promise.all([
       client.from('profiles').select('*').eq('id', userId).maybeSingle(),
       client.from('workouts').select('*').eq('user_id', userId).order('timestamp', { ascending: false }),
@@ -50,6 +50,34 @@ export async function loadCloudState(userId) {
         .select('*')
         .eq('user_id', userId)
         .order('timestamp', { ascending: false }),
+      client
+        .from('exercise_configurations')
+        .select('*')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: true }),
+      client
+        .from('workout_templates')
+        .select('*')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: true }),
+      client
+        .from('workout_blocks')
+        .select('*')
+        .order('position', { ascending: true }),
+      client
+        .from('block_exercises')
+        .select('*')
+        .order('position', { ascending: true }),
+      client
+        .from('workout_sessions')
+        .select('*')
+        .eq('user_id', userId)
+        .order('started_at', { ascending: false }),
+      client
+        .from('performed_sets')
+        .select('*, workout_sessions!inner(user_id)')
+        .eq('workout_sessions.user_id', userId)
+        .order('created_at', { ascending: true }),
     ]);
 
   const errors = [
@@ -65,6 +93,12 @@ export async function loadCloudState(userId) {
     waterResult.error,
     medicationItemsResult.error,
     medicationIntakesResult.error,
+    exerciseConfigurationsResult.error,
+    workoutTemplatesResult.error,
+    workoutBlocksResult.error,
+    blockExercisesResult.error,
+    workoutSessionsResult.error,
+    performedSetsResult.error,
   ].filter(Boolean);
   if (errors.length) throw errors[0];
 
@@ -103,6 +137,41 @@ export async function loadCloudState(userId) {
     templateItemsByTemplate.set(item.template_id, items);
   }
 
+  const blocksByTemplate = new Map();
+  for (const block of workoutBlocksResult.data || []) {
+    const blocks = blocksByTemplate.get(block.template_id) || [];
+    blocks.push({
+      id: block.id,
+      templateId: block.template_id,
+      blockType: block.block_type,
+      position: block.position,
+      rounds: block.rounds,
+      restBetweenExercisesSeconds: block.rest_between_exercises_seconds,
+      restBetweenRoundsSeconds: block.rest_between_rounds_seconds,
+      restBetweenBlocksSeconds: block.rest_between_blocks_seconds,
+      exercises: [],
+    });
+    blocksByTemplate.set(block.template_id, blocks);
+  }
+
+  const blockExercisesByBlock = new Map();
+  for (const item of blockExercisesResult.data || []) {
+    const items = blockExercisesByBlock.get(item.block_id) || [];
+    items.push({
+      id: item.id,
+      blockId: item.block_id,
+      configurationId: item.configuration_id,
+      position: item.position,
+      targetSets: item.target_sets,
+      targetReps: item.target_reps,
+      targetTimeSeconds: item.target_time_seconds,
+      targetWeight: item.target_weight,
+      restBetweenSetsSeconds: item.rest_between_sets_seconds,
+      notes: item.notes,
+    });
+    blockExercisesByBlock.set(item.block_id, items);
+  }
+
   const settings = profile
     ? {
         ...DEFAULT_STATE.settings,
@@ -136,6 +205,10 @@ export async function loadCloudState(userId) {
       distance: item.distance ?? '',
       duration: item.duration ?? '',
       notes: item.notes || '',
+      baseExerciseId: item.base_exercise_id || null,
+      configurationId: item.configuration_id || null,
+      configurationSnapshot: item.configuration_snapshot || null,
+      isLegacy: item.is_legacy || false,
     })),
     favorites: (favoritesResult.data || []).map((item) => ({
       id: item.id,
@@ -206,6 +279,50 @@ export async function loadCloudState(userId) {
       doseIndex: item.dose_index,
       timestamp: item.timestamp,
     })),
+    exerciseConfigurations: (exerciseConfigurationsResult.data || []).map((item) => ({
+      id: item.id,
+      baseExerciseId: item.base_exercise_id,
+      equipment: item.equipment || '',
+      base: item.base || '',
+      grip: item.grip || '',
+      position: item.position || '',
+      execution: item.execution || '',
+      customName: item.custom_name || '',
+      isFavorite: item.is_favorite,
+    })),
+    workoutTemplates: (workoutTemplatesResult.data || []).map((item) => ({
+      id: item.id,
+      name: item.name,
+      description: item.description || '',
+      blocks: (blocksByTemplate.get(item.id) || []).map((block) => ({
+        ...block,
+        exercises: blockExercisesByBlock.get(block.id) || [],
+      })),
+    })),
+    workoutSessions: (workoutSessionsResult.data || []).map((item) => ({
+      id: item.id,
+      templateId: item.template_id,
+      nameSnapshot: item.name_snapshot,
+      structureSnapshot: item.structure_snapshot || {},
+      startedAt: item.started_at,
+      endedAt: item.ended_at,
+      status: item.status,
+    })),
+    performedSets: (performedSetsResult.data || []).map((item) => ({
+      id: item.id,
+      sessionId: item.session_id,
+      blockId: item.block_id,
+      blockExerciseId: item.block_exercise_id,
+      configurationId: item.configuration_id,
+      roundNumber: item.round_number,
+      setNumber: item.set_number,
+      actualReps: item.actual_reps,
+      actualTimeSeconds: item.actual_time_seconds,
+      actualWeight: item.actual_weight,
+      status: item.status,
+      notes: item.notes,
+      completedAt: item.completed_at,
+    })),
   };
 }
 
@@ -245,6 +362,10 @@ export async function insertWorkout(userId, workout) {
     distance: workout.distance === '' ? null : workout.distance,
     duration: workout.duration === '' ? null : workout.duration,
     notes: workout.notes || null,
+    base_exercise_id: workout.baseExerciseId || null,
+    configuration_id: workout.configurationId || null,
+    configuration_snapshot: workout.configurationSnapshot || null,
+    is_legacy: workout.isLegacy || false,
   }).select('*').single();
   if (error) throw error;
   return data;
@@ -597,7 +718,7 @@ export async function deleteRow(table, id, userId) {
 export async function migrateLocalState(userId, localState) {
   await Promise.all([
     saveProfile(userId, localState.settings),
-    ...localState.workouts.map((item) => insertWorkout(userId, item)),
+    ...localState.workouts.map((item) => insertWorkout(userId, { ...item, isLegacy: true })),
     ...localState.favorites.map((item) => insertFavoriteMeal(userId, item)),
     ...localState.nutrition.map((item) => insertNutrition(userId, item)),
     ...localState.weights.map((item) => insertWeight(userId, item)),
@@ -627,6 +748,38 @@ export async function migrateLocalState(userId, localState) {
       }, {
         onConflict: 'user_id,item_id,date,dose_index',
       });
+  }
+
+  const configurationIdMap = new Map();
+  for (const configuration of localState.exerciseConfigurations || []) {
+    const saved = await insertExerciseConfiguration(userId, configuration);
+    configurationIdMap.set(configuration.id, saved.id);
+  }
+
+  for (const template of localState.workoutTemplates || []) {
+    await insertWorkoutTemplate(userId, {
+      ...template,
+      blocks: (template.blocks || []).map((block) => ({
+        ...block,
+        exercises: (block.exercises || []).map((exercise) => ({
+          ...exercise,
+          configurationId: configurationIdMap.get(exercise.configurationId) || exercise.configurationId,
+        })),
+      })),
+    });
+  }
+
+  const sessionIdMap = new Map();
+  for (const session of localState.workoutSessions || []) {
+    const saved = await insertWorkoutSession(userId, session);
+    sessionIdMap.set(session.id, saved.id);
+  }
+
+  for (const performedSet of localState.performedSets || []) {
+    await insertPerformedSet(userId, {
+      ...performedSet,
+      sessionId: sessionIdMap.get(performedSet.sessionId) || performedSet.sessionId,
+    });
   }
 }
 
@@ -738,4 +891,225 @@ export async function removeMedicationIntake(userId, itemId, date, doseIndex) {
     .eq('date', date)
     .eq('dose_index', doseIndex);
   if (error) throw error;
+}
+
+export async function insertExerciseConfiguration(userId, configuration) {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('exercise_configurations')
+    .insert({
+      user_id: userId,
+      base_exercise_id: configuration.baseExerciseId,
+      equipment: configuration.equipment || null,
+      base: configuration.base || null,
+      grip: configuration.grip || null,
+      position: configuration.position || null,
+      execution: configuration.execution || null,
+      custom_name: configuration.customName || null,
+      is_favorite: configuration.isFavorite || false,
+    })
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updateExerciseConfiguration(userId, configuration) {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('exercise_configurations')
+    .update({
+      base_exercise_id: configuration.baseExerciseId,
+      equipment: configuration.equipment || null,
+      base: configuration.base || null,
+      grip: configuration.grip || null,
+      position: configuration.position || null,
+      execution: configuration.execution || null,
+      custom_name: configuration.customName || null,
+      is_favorite: configuration.isFavorite || false,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', configuration.id)
+    .eq('user_id', userId)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteExerciseConfiguration(userId, configurationId) {
+  const client = requireSupabase();
+  const { error } = await client
+    .from('exercise_configurations')
+    .delete()
+    .eq('id', configurationId)
+    .eq('user_id', userId);
+  if (error) throw error;
+}
+
+export async function insertWorkoutTemplate(userId, template) {
+  const client = requireSupabase();
+  const { data: savedTemplate, error: templateError } = await client
+    .from('workout_templates')
+    .insert({
+      user_id: userId,
+      name: template.name.trim(),
+      description: template.description || '',
+    })
+    .select('*')
+    .single();
+  if (templateError) throw templateError;
+  const savedBlocks = [];
+
+  for (const block of template.blocks || []) {
+    const { data: savedBlock, error: blockError } = await client
+      .from('workout_blocks')
+      .insert({
+        template_id: savedTemplate.id,
+        block_type: block.blockType,
+        position: block.position,
+        rounds: block.rounds || 1,
+        rest_between_exercises_seconds: block.restBetweenExercisesSeconds || 0,
+        rest_between_rounds_seconds: block.restBetweenRoundsSeconds || 0,
+        rest_between_blocks_seconds: block.restBetweenBlocksSeconds || 0,
+      })
+      .select('*')
+      .single();
+    if (blockError) throw blockError;
+
+    if (block.exercises?.length) {
+      const { data: savedExercises, error: exercisesError } = await client
+        .from('block_exercises')
+        .insert(block.exercises.map((exercise) => ({
+          block_id: savedBlock.id,
+          configuration_id: exercise.configurationId,
+          position: exercise.position,
+          target_sets: exercise.targetSets ?? null,
+          target_reps: exercise.targetReps ?? null,
+          target_time_seconds: exercise.targetTimeSeconds ?? null,
+          target_weight: exercise.targetWeight ?? null,
+          rest_between_sets_seconds: exercise.restBetweenSetsSeconds || 0,
+          notes: exercise.notes || '',
+        })))
+        .select('*')
+        .order('position', { ascending: true });
+      if (exercisesError) throw exercisesError;
+      savedBlocks.push({
+        id: savedBlock.id,
+        templateId: savedTemplate.id,
+        blockType: savedBlock.block_type,
+        position: savedBlock.position,
+        rounds: savedBlock.rounds,
+        restBetweenExercisesSeconds: savedBlock.rest_between_exercises_seconds,
+        restBetweenRoundsSeconds: savedBlock.rest_between_rounds_seconds,
+        restBetweenBlocksSeconds: savedBlock.rest_between_blocks_seconds,
+        exercises: (savedExercises || []).map((exercise) => ({
+          id: exercise.id,
+          blockId: exercise.block_id,
+          configurationId: exercise.configuration_id,
+          position: exercise.position,
+          targetSets: exercise.target_sets,
+          targetReps: exercise.target_reps,
+          targetTimeSeconds: exercise.target_time_seconds,
+          targetWeight: exercise.target_weight,
+          restBetweenSetsSeconds: exercise.rest_between_sets_seconds,
+          notes: exercise.notes,
+        })),
+      });
+    } else {
+      savedBlocks.push({
+        id: savedBlock.id,
+        templateId: savedTemplate.id,
+        blockType: savedBlock.block_type,
+        position: savedBlock.position,
+        rounds: savedBlock.rounds,
+        restBetweenExercisesSeconds: savedBlock.rest_between_exercises_seconds,
+        restBetweenRoundsSeconds: savedBlock.rest_between_rounds_seconds,
+        restBetweenBlocksSeconds: savedBlock.rest_between_blocks_seconds,
+        exercises: [],
+      });
+    }
+  }
+
+  return {
+    id: savedTemplate.id,
+    name: savedTemplate.name,
+    description: savedTemplate.description || '',
+    blocks: savedBlocks,
+  };
+}
+
+export async function deleteWorkoutTemplate(userId, templateId) {
+  const client = requireSupabase();
+  const { error } = await client
+    .from('workout_templates')
+    .delete()
+    .eq('id', templateId)
+    .eq('user_id', userId);
+  if (error) throw error;
+}
+
+export async function insertWorkoutSession(userId, session) {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('workout_sessions')
+    .insert({
+      user_id: userId,
+      template_id: session.templateId || null,
+      name_snapshot: session.nameSnapshot,
+      structure_snapshot: session.structureSnapshot || {},
+      started_at: session.startedAt,
+      ended_at: session.endedAt || null,
+      status: session.status || 'in_progress',
+    })
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updateWorkoutSession(userId, sessionId, updates) {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('workout_sessions')
+    .update(updates)
+    .eq('id', sessionId)
+    .eq('user_id', userId)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function insertPerformedSet(userId, performedSet) {
+  const client = requireSupabase();
+  const { data: session, error: sessionError } = await client
+    .from('workout_sessions')
+    .select('id')
+    .eq('id', performedSet.sessionId)
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (sessionError) throw sessionError;
+  if (!session) throw new Error('Workout session not found');
+
+  const { data, error } = await client
+    .from('performed_sets')
+    .insert({
+      session_id: performedSet.sessionId,
+      block_id: performedSet.blockId || null,
+      block_exercise_id: performedSet.blockExerciseId || null,
+      configuration_id: performedSet.configurationId || null,
+      round_number: performedSet.roundNumber ?? null,
+      set_number: performedSet.setNumber ?? null,
+      actual_reps: performedSet.actualReps ?? null,
+      actual_time_seconds: performedSet.actualTimeSeconds ?? null,
+      actual_weight: performedSet.actualWeight ?? null,
+      status: performedSet.status || 'completed',
+      notes: performedSet.notes || '',
+      completed_at: performedSet.completedAt || new Date().toISOString(),
+    })
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
 }

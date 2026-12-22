@@ -1,0 +1,242 @@
+import { useEffect, useMemo, useState } from 'react';
+import { BUILT_IN_EXERCISES } from '../../data/exercises';
+import { insertExerciseConfiguration } from '../../supabaseData';
+
+const EMPTY_SELECTION = {
+  baseExerciseId: '',
+  equipment: '',
+  base: '',
+  grip: '',
+  position: '',
+  execution: '',
+  customName: '',
+  isFavorite: false,
+};
+
+function buildAutomaticName(exercise, selection) {
+  if (!exercise) return '';
+  const parts = [exercise.name];
+
+  if (selection.base && selection.base !== 'רצפה יציבה') {
+    if (selection.base === 'ידיים מוגבהות') parts.push(`עם ידיים מוגבהות`);
+    else if (selection.base.startsWith('ספסל')) parts.push(`בספסל בשיפוע${selection.base.includes('שלילי') ? ' שלילי' : selection.base.includes('חיובי') ? ' חיובי' : ' שטוח'}`);
+    else if (selection.base === 'בוסו') parts.push('על בוסו');
+  }
+  if (selection.equipment && selection.equipment !== 'משקל גוף') {
+    parts.push(`עם ${selection.equipment}`);
+  }
+  if (selection.grip) parts.push(`באחיזה ${selection.grip}`);
+  if (selection.execution && selection.execution !== 'דו-צדדי') parts.push(selection.execution);
+
+  return parts.join(' ');
+}
+
+export default function ExerciseBuilder({ state, setState, showToast, cloud }) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('הכל');
+  const [selection, setSelection] = useState(EMPTY_SELECTION);
+  const [saving, setSaving] = useState(false);
+
+  const filteredExercises = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return BUILT_IN_EXERCISES.filter((exercise) => {
+      const matchesCategory = categoryFilter === 'הכל' ||
+        exercise.category === categoryFilter ||
+        exercise.secondaryMuscles?.includes(categoryFilter);
+      if (!matchesCategory) return false;
+      if (!query) return true;
+      return exercise.name.toLowerCase().includes(query) ||
+        exercise.category.toLowerCase().includes(query) ||
+        exercise.movementPattern.toLowerCase().includes(query) ||
+        exercise.secondaryMuscles?.some((muscle) => muscle.toLowerCase().includes(query));
+    });
+  }, [search, categoryFilter]);
+
+  const categoryOptions = useMemo(() =>
+    ['הכל', ...Array.from(new Set(BUILT_IN_EXERCISES.map((exercise) => exercise.category)))],
+  []);
+
+  const selectedExercise = BUILT_IN_EXERCISES.find(
+    (exercise) => exercise.id === selection.baseExerciseId,
+  ) || null;
+  const automaticName = buildAutomaticName(selectedExercise, selection);
+  const displayName = selection.customName.trim() || automaticName;
+
+  useEffect(() => {
+    if (!selectedExercise) return;
+    setSelection((previous) => {
+      const next = { ...previous };
+      for (const attributeName of ['equipment', 'base', 'grip', 'position', 'execution']) {
+        const allowed = selectedExercise.attributes?.[attributeName] || [];
+        if (allowed.length && !allowed.includes(next[attributeName])) {
+          next[attributeName] = '';
+        }
+      }
+      return next;
+    });
+  }, [selection.baseExerciseId]);
+
+  const chooseExercise = (exercise) => {
+    setSelection({
+      ...EMPTY_SELECTION,
+      baseExerciseId: exercise.id,
+    });
+  };
+
+  const updateSelection = (key, value) => {
+    setSelection((previous) => ({ ...previous, [key]: value }));
+  };
+
+  const configuration = selectedExercise ? {
+    id: null,
+    baseExerciseId: selectedExercise.id,
+    baseExerciseName: selectedExercise.name,
+    equipment: selection.equipment,
+    base: selection.base,
+    grip: selection.grip,
+    position: selection.position,
+    execution: selection.execution,
+    customName: selection.customName.trim(),
+    isFavorite: selection.isFavorite,
+  } : null;
+
+  const saveConfiguration = async () => {
+    if (!configuration) return showToast('נא לבחור תרגיל בסיס', 'error');
+    setSaving(true);
+    try {
+      const saved = await insertExerciseConfiguration(cloud.userId, configuration);
+      const savedConfiguration = {
+        ...configuration,
+        id: saved.id,
+        isFavorite: true,
+      };
+      setState((previous) => ({
+        ...previous,
+        exerciseConfigurations: [
+          ...(previous.exerciseConfigurations || []).filter((item) =>
+            item.id !== savedConfiguration.id,
+          ),
+          savedConfiguration,
+        ],
+      }));
+      setSelection((previous) => ({ ...previous, isFavorite: true }));
+      showToast('ההרכבה נשמרה לשימוש חוזר!', 'success');
+    } catch (error) {
+      console.error('Exercise configuration save failed:', error);
+      showToast('שמירת ההרכבה נכשלה', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const renderAttribute = (key, label) => {
+    if (!selectedExercise) return null;
+    const values = selectedExercise.attributes?.[key] || [];
+    if (!values.length) return null;
+    return (
+      <div key={key} className="form-group">
+        <label className="form-label" htmlFor={`exercise-${key}`}>{label}</label>
+        <select
+          id={`exercise-${key}`}
+          className="select"
+          value={selection[key]}
+          onChange={(event) => updateSelection(key, event.target.value)}
+        >
+          <option value="">לא נבחר</option>
+          {values.map((value) => (
+            <option value={value} key={value}>{value}</option>
+          ))}
+        </select>
+      </div>
+    );
+  };
+
+  return (
+    <div className="exercise-builder">
+      <button
+        type="button"
+        className="btn btn-secondary btn-block"
+        onClick={() => setOpen((previous) => !previous)}
+      >
+        {open ? 'סגור בונה תרגילים' : '+ הרכב תרגיל מודולרי'}
+      </button>
+
+      {open && (
+        <div className="exercise-builder-panel">
+          <div className="form-group">
+            <label className="form-label" htmlFor="exerciseBuilderSearch">בחר תרגיל בסיס או חפש</label>
+            <input
+              id="exerciseBuilderSearch"
+              className="input"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="שם, קבוצת שרירים או דפוס תנועה"
+            />
+          </div>
+
+          <div className="pill-row" aria-label="סינון לפי קבוצת שרירים">
+            {categoryOptions.map((category) => (
+              <button
+                type="button"
+                key={category}
+                className={`pill-btn ${categoryFilter === category ? 'active' : ''}`}
+                onClick={() => setCategoryFilter(category)}
+              >
+                {category}
+              </button>
+            ))}
+          </div>
+
+          <div className="exercise-builder-catalog">
+            {filteredExercises.map((exercise) => (
+              <button
+                type="button"
+                key={exercise.id}
+                className={`exercise-builder-option ${selection.baseExerciseId === exercise.id ? 'active' : ''}`}
+                onClick={() => chooseExercise(exercise)}
+              >
+                <span className="exercise-builder-option-name">{exercise.name}</span>
+                <span className="exercise-builder-option-meta">
+                  {exercise.category} · {exercise.movementPattern}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          {selectedExercise && (
+            <>
+              <div className="exercise-builder-attributes">
+                {renderAttribute('equipment', 'ציוד')}
+                {renderAttribute('base', 'בסיס הביצוע')}
+                {renderAttribute('grip', 'אחיזה')}
+                {renderAttribute('position', 'תנוחת ביצוע')}
+                {renderAttribute('execution', 'אופן ביצוע')}
+              </div>
+
+              <div className="form-group">
+                <label className="form-label" htmlFor="exerciseCustomName">שם חופשי להרכבה (אופציונלי)</label>
+                <input
+                  id="exerciseCustomName"
+                  className="input"
+                  value={selection.customName}
+                  onChange={(event) => updateSelection('customName', event.target.value)}
+                  placeholder={automaticName}
+                />
+              </div>
+
+              <div className="exercise-builder-preview">
+                <span className="exercise-builder-preview-label">שם התרגיל המורכב</span>
+                <strong>{displayName}</strong>
+              </div>
+
+              <button type="button" className="btn btn-primary btn-block" onClick={saveConfiguration} disabled={saving}>
+                {saving ? 'שומר...' : 'שמור לשימוש חוזר'}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
