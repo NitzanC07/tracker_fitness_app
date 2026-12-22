@@ -197,20 +197,15 @@ export default function ExerciseBuilder({ state, setState, showToast, cloud }) {
         <div className="exercise-builder-panel">
           {(state.exerciseConfigurations || []).length > 0 && (
             <div className="exercise-builder-saved">
-              <span className="exercise-builder-preview-label">הרכבות שנשמרו</span>
+              <span className="exercise-builder-preview-label">תרגילים שנשמרו</span>
               <div className="item-list">
                 {(state.exerciseConfigurations || []).map((item) => {
                   const baseExercise = BUILT_IN_EXERCISES.find(
                     (exercise) => exercise.id === item.baseExerciseId,
                   );
-                  const name = [
-                    item.customName || baseExercise?.name || 'תרגיל',
-                    item.equipment,
-                    item.base,
-                    item.grip,
-                    item.position,
-                    item.execution,
-                  ].filter(Boolean).join(' · ');
+                  const name = item.customName.trim() ||
+                    buildAutomaticName(baseExercise, item) ||
+                    'תרגיל';
                   return (
                     <div className="list-item" key={item.id}>
                       <div className="list-item-content">
