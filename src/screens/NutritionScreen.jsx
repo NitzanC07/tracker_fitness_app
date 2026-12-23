@@ -33,6 +33,7 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
   const [openTemplateId, setOpenTemplateId] = useState('');
   const [templateDraft, setTemplateDraft] = useState(null);
   const [customWaterMl, setCustomWaterMl] = useState('');
+  const [expandedMeals, setExpandedMeals] = useState([]);
   const today = getTodayStr();
   const todayMeals = state.nutrition.filter((meal) => meal.date === today);
   const sum = (key) => todayMeals.reduce((total, meal) => total + numberOrZero(meal[key]), 0);
@@ -488,6 +489,14 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
     }));
   };
 
+  const toggleMealDetails = (mealId) => {
+    setExpandedMeals((previous) =>
+      previous.includes(mealId)
+        ? previous.filter((id) => id !== mealId)
+        : [...previous, mealId],
+    );
+  };
+
   const addTemplateDraftItem = () => {
     const food = foods.find((catalogFood) => catalogFood.id === templateDraft?.foodId);
     const gramsValue = numberOrZero(templateDraft?.grams);
@@ -889,7 +898,7 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
                   שומנים: {formatNutritionValue(meal.fat)}ג׳ •
                   סיבים: {formatNutritionValue(meal.fiber)}ג׳
                 </div>
-                {meal.items?.length > 0 && (
+                {expandedMeals.includes(meal.id) && meal.items?.length > 0 && (
                   <div className="meal-item-details">
                     {meal.items.map((item) => (
                       <span key={item.id}>
@@ -899,7 +908,18 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
                   </div>
                 )}
               </div>
-              <button type="button" className="btn-icon-del" onClick={() => deleteMeal(meal)} title="מחק">✕</button>
+              <div className="recent-workout-actions">
+                <button
+                  type="button"
+                  className="recent-workout-toggle"
+                  onClick={() => toggleMealDetails(meal.id)}
+                  aria-expanded={expandedMeals.includes(meal.id)}
+                  title={expandedMeals.includes(meal.id) ? 'הסתר פירוט' : 'הרחב פירוט'}
+                >
+                  {expandedMeals.includes(meal.id) ? '▲' : '▼'}
+                </button>
+                <button type="button" className="btn-icon-del" onClick={() => deleteMeal(meal)} title="מחק">✕</button>
+              </div>
             </div>
           ))}
         </div>
