@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { BUILT_IN_EXERCISES } from '../../data/exercises';
 import { deleteWorkoutTemplate, insertWorkoutTemplate } from '../../supabaseData';
+import { confirmDelete } from '../../utils/confirmDelete';
 
 const BLOCK_LABELS = {
   straight: 'סטים רגילים',
@@ -71,6 +72,7 @@ export default function WorkoutBuilder({ state, setState, showToast, cloud, onSt
   };
 
   const removeBlock = (blockId) => {
+    if (!confirmDelete('הבלוק')) return;
     setBlocks((previous) => previous
       .filter((block) => block.id !== blockId)
       .map((block, position) => ({ ...block, position })),
@@ -137,6 +139,7 @@ export default function WorkoutBuilder({ state, setState, showToast, cloud, onSt
   };
 
   const removeExercise = (blockId, exerciseId) => {
+    if (!confirmDelete('התרגיל')) return;
     setBlocks((previous) => previous.map((block) => {
       if (block.id !== blockId) return block;
       return {
@@ -190,6 +193,8 @@ export default function WorkoutBuilder({ state, setState, showToast, cloud, onSt
   };
 
   const removeTemplate = async (templateId) => {
+    const template = templates.find((item) => item.id === templateId);
+    if (!confirmDelete(template?.name || 'תבנית האימון')) return;
     try {
       await deleteWorkoutTemplate(cloud.userId, templateId);
       setState((previous) => ({

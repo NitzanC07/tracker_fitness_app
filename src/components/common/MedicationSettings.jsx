@@ -5,6 +5,7 @@ import {
   setMedicationItemActive,
   updateMedicationItem,
 } from '../../supabaseData';
+import { confirmDelete } from '../../utils/confirmDelete';
 import { normalizeMedicationItem } from '../../utils/medications';
 
 const EMPTY_ITEM = {
@@ -133,6 +134,7 @@ export default function MedicationSettings({ state, setState, showToast, cloud }
   };
 
   const removeItem = async (item) => {
+    if (!confirmDelete(item.name || 'הפריט')) return;
     try {
       await deleteMedicationItem(cloud.userId, item.id);
       setState((prev) => ({

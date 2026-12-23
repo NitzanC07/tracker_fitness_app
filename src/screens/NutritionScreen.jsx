@@ -18,6 +18,7 @@ import {
   numberOrZero,
   roundNutritionValue,
 } from '../utils/format';
+import { confirmDelete } from '../utils/confirmDelete';
 import { isMedicationScheduled } from '../utils/medications';
 
 export default function NutritionScreen({ state, setState, showToast, cloud }) {
@@ -118,7 +119,9 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
     setQuickMeal({ name: '', cal: '', prot: '', carbs: '', fat: '', fiber: '' });
   };
 
-  const deleteMeal = (id) => {
+  const deleteMeal = (meal) => {
+    if (!confirmDelete(meal.name || 'הארוחה')) return;
+    const id = meal.id;
     setState((prev) => ({ ...prev, nutrition: prev.nutrition.filter((item) => item.id !== id) }));
     deleteRow('nutrition_entries', id, cloud.userId).catch((error) => {
       console.error('Meal delete failed:', error);
@@ -157,7 +160,9 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
     }
   };
 
-  const deleteWater = async (entryId) => {
+  const deleteWater = async (entry) => {
+    if (!confirmDelete(`רשומת המים של ${entry.amountMl} מ״ל`)) return;
+    const entryId = entry.id;
     setState((prev) => ({
       ...prev,
       waterEntries: (prev.waterEntries || []).filter((entry) => entry.id !== entryId),
@@ -180,6 +185,7 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
     );
 
     if (existing) {
+      if (!confirmDelete(`סימון הנטילה של ${item.name}`)) return;
       setState((prev) => ({
         ...prev,
         medicationIntakes: (prev.medicationIntakes || []).filter((intake) =>
@@ -300,7 +306,9 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
     fiber: 0,
   });
 
-  const removeCompositeItem = (id) => {
+  const removeCompositeItem = (item) => {
+    if (!confirmDelete(item.name || 'המאכל')) return;
+    const id = item.id;
     setCompositeItems((prev) => prev.filter((item) => item.id !== id));
   };
 
@@ -417,7 +425,9 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
     }
   };
 
-  const deleteTemplate = async (templateId) => {
+  const deleteTemplate = async (template) => {
+    if (!confirmDelete(template.name || 'הארוחה הקבועה')) return;
+    const templateId = template.id;
     setState((prev) => ({
       ...prev,
       mealTemplates: (prev.mealTemplates || []).filter((item) => item.id !== templateId),
@@ -469,7 +479,9 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
     }));
   };
 
-  const removeTemplateDraftItem = (itemId) => {
+  const removeTemplateDraftItem = (item) => {
+    if (!confirmDelete(item.name || 'המאכל')) return;
+    const itemId = item.id;
     setTemplateDraft((prev) => ({
       ...prev,
       items: prev.items.filter((item) => item.id !== itemId),
@@ -614,7 +626,7 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
                   </button>
                 </div>
                 <button type="button" className="btn btn-primary btn-sm" onClick={() => addTemplateToDay(template)}>+ הוסף</button>
-                <button type="button" className="btn-icon-del" onClick={() => deleteTemplate(template.id)} title="מחק">✕</button>
+                <button type="button" className="btn-icon-del" onClick={() => deleteTemplate(template)} title="מחק">✕</button>
                 {openTemplateId === template.id && templateDraft && (
                   <div className="template-editor">
                     <div className="form-group">
@@ -644,7 +656,7 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm"
-                              onClick={() => removeTemplateDraftItem(item.id)}
+                              onClick={() => removeTemplateDraftItem(item)}
                             >
                               הסר
                             </button>
@@ -819,7 +831,7 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
               <button
                 type="button"
                 className="btn-icon-del"
-                onClick={() => removeCompositeItem(item.id)}
+                onClick={() => removeCompositeItem(item)}
                 title="הסר מהארוחה"
               >
                 ✕
@@ -887,7 +899,7 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
                   </div>
                 )}
               </div>
-              <button type="button" className="btn-icon-del" onClick={() => deleteMeal(meal.id)} title="מחק">✕</button>
+              <button type="button" className="btn-icon-del" onClick={() => deleteMeal(meal)} title="מחק">✕</button>
             </div>
           ))}
         </div>
@@ -944,7 +956,7 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
                 <button
                   type="button"
                   className="btn-icon-del"
-                  onClick={() => deleteWater(entry.id)}
+                  onClick={() => deleteWater(entry)}
                   title="מחק רשומת מים"
                 >
                   ✕

@@ -208,9 +208,11 @@ body.workout-active {
 }
 
 .workout-container {
-  max-width: none;
+  max-width: 600px;
   width: 100%;
-  padding: 8px 12px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 16px;
 }
 
 .tab-panel {
@@ -850,6 +852,54 @@ body.workout-active {
   line-height: 1.4;
 }
 
+.recent-workout-details {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: right;
+  white-space: normal;
+}
+
+.recent-workout-date,
+.recent-workout-metrics {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.recent-workout-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 2px;
+  line-height: 1.55;
+}
+
+.recent-workout-actions {
+  display: flex;
+  align-items: flex-start;
+  align-self: flex-start;
+  gap: 6px;
+  margin-right: 8px;
+  flex-shrink: 0;
+}
+
+.recent-workout-toggle {
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1.5px solid var(--border);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--primary-dark);
+  font-family: inherit;
+  font-size: 0.85rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
 .badge {
   display: inline-block;
   padding: 2px 7px;
@@ -1193,6 +1243,7 @@ body.workout-active {
 }
 
 .execution-timer {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1220,7 +1271,15 @@ body.workout-active {
 
 .execution-timer-controls {
   display: flex;
+  justify-content: center;
   gap: 6px;
+  width: 100%;
+}
+
+.execution-timer-reset {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
 }
 
 .execution-timer-start-button {
@@ -1251,9 +1310,8 @@ body.workout-active {
 }
 
 .workout-execution-screen {
-  min-height: calc(100vh - 16px);
-  min-height: calc(100dvh - 16px);
-  height: 100%;
+  min-height: calc(100vh - 32px);
+  min-height: calc(100dvh - 32px);
   font-family: inherit;
 }
 
@@ -1267,8 +1325,8 @@ body.workout-active {
 }
 
 .workout-execution-screen > .card {
-  min-height: calc(100vh - 16px);
-  min-height: calc(100dvh - 16px);
+  min-height: calc(100vh - 32px);
+  min-height: calc(100dvh - 32px);
   margin: 0;
   display: flex;
   flex-direction: column;
@@ -1351,6 +1409,8 @@ body.workout-active {
 .workout-target-summary {
   display: flex;
   flex-direction: column;
+  align-items: center;
+  text-align: center;
   gap: 6px;
   padding: 10px 12px;
   border: 1px solid var(--border);
@@ -1361,6 +1421,7 @@ body.workout-active {
 .workout-target-values {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 6px;
   font-weight: 800;
   color: var(--primary-dark);
@@ -1370,6 +1431,42 @@ body.workout-active {
   padding: 4px 8px;
   border-radius: 999px;
   background: var(--primary-light);
+}
+
+.workout-execution-screen #actualTime,
+.workout-execution-screen #actualNotes {
+  font-size: 1.08rem;
+}
+
+.workout-difficulty {
+  width: 100%;
+  text-align: center;
+}
+
+.workout-difficulty-options {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  direction: ltr;
+}
+
+.workout-difficulty-option {
+  min-height: 44px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: #f8fafc;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.workout-difficulty-option.active {
+  border-color: var(--primary);
+  background: var(--primary-light);
+  color: var(--primary-dark);
+  box-shadow: 0 0 0 2px rgba(74, 47, 102, 0.12);
 }
 
 .workout-actual-grid {

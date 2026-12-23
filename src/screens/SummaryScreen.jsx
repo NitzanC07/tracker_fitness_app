@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { formatDateShort, getTodayStr } from '../storage';
 import { deleteRow, insertWeight } from '../supabaseData';
 import { formatNutritionValue, numberOrZero, roundNutritionValue } from '../utils/format';
+import { confirmDelete } from '../utils/confirmDelete';
 
 export default function SummaryScreen({ state, setState, showToast, cloud }) {
   const [weight, setWeight] = useState('');
@@ -35,7 +36,9 @@ export default function SummaryScreen({ state, setState, showToast, cloud }) {
     }
   };
 
-  const deleteWeight = (id) => {
+  const deleteWeight = (item) => {
+    if (!confirmDelete(`שקילה של ${item.weight} ק״ג`)) return;
+    const id = item.id;
     setState((prev) => ({ ...prev, weights: prev.weights.filter((item) => item.id !== id) }));
     deleteRow('weight_entries', id, cloud.userId).catch((error) => {
       console.error('Weight delete failed:', error);
@@ -178,7 +181,7 @@ export default function SummaryScreen({ state, setState, showToast, cloud }) {
           {state.weights.length === 0 ? <div className="empty-state">עדיין לא הוזנו שקילות.</div> : [...state.weights].reverse().slice(0, 15).map((item) => (
             <div className="list-item" key={item.id}>
               <div className="list-item-content"><div className="list-item-title">{item.weight} ק״ג</div><div className="list-item-sub">{formatDateShort(item.date)}</div></div>
-              <button type="button" className="btn-icon-del" onClick={() => deleteWeight(item.id)} title="מחק">✕</button>
+              <button type="button" className="btn-icon-del" onClick={() => deleteWeight(item)} title="מחק">✕</button>
             </div>
           ))}
         </div>

@@ -594,6 +594,7 @@ create table if not exists public.performed_sets (
   actual_weight numeric,
   status text not null default 'completed',
   notes text not null default '',
+  difficulty integer,
   completed_at timestamptz,
   created_at timestamptz not null default now(),
   constraint performed_sets_valid_numbers
@@ -607,6 +608,24 @@ create table if not exists public.performed_sets (
   constraint performed_sets_valid_status
     check (status in ('completed', 'skipped'))
 );
+
+alter table public.performed_sets
+  add column if not exists difficulty integer;
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'performed_sets_valid_difficulty'
+      and conrelid = 'public.performed_sets'::regclass
+  ) then
+    alter table public.performed_sets
+      add constraint performed_sets_valid_difficulty
+      check (difficulty is null or (difficulty >= 1 and difficulty <= 5));
+  end if;
+end;
+$$;
 
 alter table public.workouts
   add column if not exists base_exercise_id text references public.base_exercises(id) on delete set null;

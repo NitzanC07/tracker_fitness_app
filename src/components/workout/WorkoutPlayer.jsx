@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BUILT_IN_EXERCISES } from '../../data/exercises';
-import { formatDateShort, getTodayStr } from '../../storage';
+import { getTodayStr } from '../../storage';
 import { buildAutomaticName } from './ExerciseBuilder';
 import {
   insertPerformedSet,
@@ -24,7 +24,7 @@ export default function WorkoutPlayer({
     roundNumber: 1,
     setNumber: 1,
   });
-  const [actual, setActual] = useState({ weight: '', reps: '', time: '', notes: '' });
+  const [actual, setActual] = useState({ weight: '', reps: '', time: '', notes: '', difficulty: null });
   const [restSeconds, setRestSeconds] = useState(0);
   const [restTotal, setRestTotal] = useState(0);
   const [executionTimerSeconds, setExecutionTimerSeconds] = useState(0);
@@ -85,6 +85,7 @@ export default function WorkoutPlayer({
         ? '0'
         : (current.exercise.targetTimeSeconds ? String(current.exercise.targetTimeSeconds) : ''),
       notes: '',
+      difficulty: null,
     });
   }, [
     current?.exercise?.id,
@@ -258,6 +259,7 @@ export default function WorkoutPlayer({
       reps: isTimeBased || actual.reps === '' ? null : Number(actual.reps),
       time: actual.time === '' ? null : Number(actual.time),
       notes: actual.notes.trim(),
+      difficulty: actual.difficulty,
       setNumber: current.block.blockType === 'straight'
         ? position.setNumber
         : position.roundNumber,
@@ -277,6 +279,7 @@ export default function WorkoutPlayer({
       actualWeight: result.weight,
       status: 'completed',
       notes: result.notes,
+      difficulty: result.difficulty,
       completedAt,
     };
 
@@ -300,6 +303,7 @@ export default function WorkoutPlayer({
             actualWeight: saved.actual_weight,
             status: saved.status,
             notes: saved.notes,
+            difficulty: saved.difficulty,
             completedAt: saved.completed_at,
           },
         ],
@@ -310,7 +314,7 @@ export default function WorkoutPlayer({
       return;
     }
 
-    setActual({ weight: '', reps: '', time: '', notes: '' });
+    setActual({ weight: '', reps: '', time: '', notes: '', difficulty: null });
     if (advancePosition()) {
       const endedAt = new Date().toISOString();
       try {
@@ -353,6 +357,7 @@ export default function WorkoutPlayer({
       if (item.reps != null) details.push(`${item.reps} חזרות`);
       if (item.time != null) details.push(`${item.time} שניות`);
       if (item.notes) details.push(item.notes);
+      if (item.difficulty != null) details.push(`רמת קושי ${item.difficulty}/5`);
       return details.join(' · ');
     }).join('\n');
 
@@ -401,10 +406,57 @@ export default function WorkoutPlayer({
       exerciseSections.get(item.exerciseName).push(item);
     });
 
+    const formatWorkoutDate = (isoString) => {
+      if (!isoString) return '';
+      const date = new Date(isoString);
+      if (Number.isNaN(date.getTime())) return '';
+      const day = String(date.getDate()).padStart(2, '0');
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      return `${day}.${month}.${date.getFullYear()}`;
+    };
+
+    const formatWorkoutTime = (isoString) => {
+      if (!isoString) return '';
+      const date = new Date(isoString);
+      if (Number.isNaN(date.getTime())) return '';
+      const hours = String(date.getHours()).padStart(2, '0');
+      const minutes = String(date.getMinutes()).padStart(2, '0');
+      return `${hours}:${minutes}`;
+    };
+
+    const formatWorkoutDuration = (startedAt, endedAt) => {
+      if (!startedAt || !endedAt) return '';
+      const durationSeconds = Math.max(0, Math.floor((new Date(endedAt).getTime() - new Date(startedAt).getTime()) / 1000));
+      if (!Number.isFinite(durationSeconds)) return '';
+      const hours = Math.floor(durationSeconds / 3600);
+      const minutes = Math.floor((durationSeconds % 3600) / 60);
+      const seconds = durationSeconds % 60;
+      if (hours > 0) return `${hours} שעות ${minutes} דקות ${seconds} שניות`;
+      if (minutes > 0) return `${minutes} דקות ${seconds} שניות`;
+      return `${seconds} שניות`;
+    };
+
+    const startedAt = session?.startedAt;
+    const endedAt = session?.endedAt;
+    const difficultyRatings = performedThisSession
+      .map((item) => item.difficulty)
+      .filter((difficulty) => Number.isInteger(difficulty));
+    const averageDifficulty = difficultyRatings.length
+      ? (difficultyRatings.reduce((sum, difficulty) => sum + difficulty, 0) / difficultyRatings.length).toFixed(2)
+      : null;
+    const todayParts = getTodayStr().split('-');
+    const fallbackDate = todayParts.length === 3
+      ? `${todayParts[2]}.${todayParts[1]}.${todayParts[0]}`
+      : getTodayStr();
+
     const lines = [
       'סיכום אימון',
       `תבנית: ${template?.name || session?.nameSnapshot || 'אימון'}`,
-      `תאריך: ${formatDateShort(getTodayStr())}`,
+      `תאריך: ${formatWorkoutDate(startedAt) || fallbackDate}`,
+      `שעת התחלה: ${formatWorkoutTime(startedAt)}`,
+      `שעת סיום: ${formatWorkoutTime(endedAt)}`,
+      `משך זמן האימון: ${formatWorkoutDuration(startedAt, endedAt)}`,
+      `רמת קושי משוקללת של האימון: ${averageDifficulty ?? 'לא דורג'}`,
       '',
     ];
 
@@ -416,6 +468,7 @@ export default function WorkoutPlayer({
         if (item.reps != null) values.push(`${item.reps} חזרות`);
         if (item.time != null) values.push(`${item.time} שניות`);
         if (item.notes) values.push(`הערה: ${item.notes}`);
+        if (item.difficulty != null) values.push(`רמת קושי ${item.difficulty}/5`);
         lines.push(`- סט ${index + 1}: ${values.join(', ') || 'בוצע'}`);
       });
       lines.push('');
@@ -570,7 +623,7 @@ export default function WorkoutPlayer({
                     </button>
                     <button
                       type="button"
-                      className="btn btn-ghost btn-sm"
+                      className="btn btn-ghost btn-sm execution-timer-reset"
                       onClick={() => {
                         setExecutionTimerRunning(false);
                         setExecutionTimerSeconds(effectiveTargetTime || 60);
@@ -625,6 +678,23 @@ export default function WorkoutPlayer({
               <div className="form-group">
                 <label className="form-label" htmlFor="actualNotes">הערות</label>
                 <input id="actualNotes" className="input" value={actual.notes} onChange={(event) => setActual((previous) => ({ ...previous, notes: event.target.value }))} />
+              </div>
+              <div className="form-group workout-difficulty">
+                <span className="form-label">רמת קושי</span>
+                <div className="workout-difficulty-options" role="radiogroup" aria-label="רמת קושי">
+                  {[1, 2, 3, 4, 5].map((level) => (
+                    <button
+                      key={level}
+                      type="button"
+                      role="radio"
+                      aria-checked={actual.difficulty === level}
+                      className={`workout-difficulty-option ${actual.difficulty === level ? 'active' : ''}`}
+                      onClick={() => setActual((previous) => ({ ...previous, difficulty: level }))}
+                    >
+                      {level}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div className="workout-complete-action">

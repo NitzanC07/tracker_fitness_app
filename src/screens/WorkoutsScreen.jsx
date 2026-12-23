@@ -1,14 +1,39 @@
 import { useState } from 'react';
-import { formatDateShort, getTodayStr } from '../storage';
+import { getTodayStr } from '../storage';
 import { deleteRow, insertWorkout } from '../supabaseData';
 import { numberOrZero } from '../utils/format';
 import ExerciseBuilder from '../components/workout/ExerciseBuilder';
 import WorkoutBuilder from '../components/workout/WorkoutBuilder';
+import { confirmDelete } from '../utils/confirmDelete';
 
 export default function WorkoutsScreen({ state, setState, showToast, cloud, onStartTemplate }) {
   const [mode, setMode] = useState('strength');
   const [cardioType, setCardioType] = useState('ריצה');
   const [cardio, setCardio] = useState({ distance: '', duration: '', notes: '' });
+  const [expandedWorkouts, setExpandedWorkouts] = useState([]);
+
+  const formatRecentWorkoutDate = (dateStr) => {
+    if (!dateStr) return '';
+    const parts = dateStr.split('-');
+    return parts.length === 3 ? `${parts[2]}.${parts[1]}.${parts[0]}` : dateStr;
+  };
+
+  const getRecentWorkoutDifficulty = (notes) => {
+    if (!notes) return null;
+    const ratings = [...notes.matchAll(/רמת קושי ([1-5])\/5/g)]
+      .map((match) => Number(match[1]));
+    if (!ratings.length) return null;
+    const average = ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length;
+    return average.toFixed(2);
+  };
+
+  const toggleWorkoutDetails = (workoutId) => {
+    setExpandedWorkouts((previous) =>
+      previous.includes(workoutId)
+        ? previous.filter((id) => id !== workoutId)
+        : [...previous, workoutId],
+    );
+  };
 
   const addCardio = async () => {
     const distance = numberOrZero(cardio.distance);
@@ -51,7 +76,9 @@ export default function WorkoutsScreen({ state, setState, showToast, cloud, onSt
     }
   };
 
-  const deleteWorkout = (id) => {
+  const deleteWorkout = (workout) => {
+    if (!confirmDelete(workout.name || 'האימון')) return;
+    const id = workout.id;
     setState((prev) => ({ ...prev, workouts: prev.workouts.filter((item) => item.id !== id) }));
     deleteRow('workouts', id, cloud.userId).catch((error) => {
       console.error('Workout delete failed:', error);
@@ -169,14 +196,49 @@ export default function WorkoutsScreen({ state, setState, showToast, cloud, onSt
                   <span className={`badge ${workout.type === 'כוח' ? 'badge-strength' : 'badge-cardio'}`}>{workout.type === 'כוח' ? workout.location : 'אירובי'}</span>
                   {workout.name}
                 </div>
-                <div className="list-item-sub">
-                  {formatDateShort(workout.date)} • {workout.type === 'כוח'
-                    ? (workout.unit === 'שניות' ? `${workout.value} שניות × ${workout.sets} סטים` : `${workout.value} ק״ג × ${workout.sets} סטים${workout.reps > 0 ? ` × ${workout.reps} חזרות` : ''}`)
-                    : [workout.distance > 0 ? `${workout.distance} ק״מ` : '', workout.duration > 0 ? `${workout.duration} דקות` : ''].filter(Boolean).join(' • ')}
-                  {workout.notes ? ` • ${workout.notes}` : ''}
+                <div className="list-item-sub recent-workout-details">
+                  <div className="recent-workout-date">תאריך: {formatRecentWorkoutDate(workout.date)}</div>
+                  {expandedWorkouts.includes(workout.id) && workout.type === 'כוח' ? (
+                    <>
+                      <div className="recent-workout-metrics">
+                        {workout.unit === 'שניות'
+                          ? `${workout.value} שניות × ${workout.sets} סטים`
+                          : workout.value > 0
+                            ? `${workout.value} ק״ג × ${workout.sets} סטים${workout.reps > 0 ? ` × ${workout.reps} חזרות` : ''}`
+                            : `${workout.sets} סטים${workout.reps > 0 ? ` × ${workout.reps} חזרות` : ''}`}
+                      </div>
+                      {getRecentWorkoutDifficulty(workout.notes) && (
+                        <div className="recent-workout-metrics">
+                          רמת קושי משוקללת של האימון: {getRecentWorkoutDifficulty(workout.notes)}
+                        </div>
+                      )}
+                      {workout.notes && (
+                        <div className="recent-workout-summary">
+                          {workout.notes.split('\n').filter(Boolean).map((line, index) => (
+                            <div key={`${workout.id}-${index}`}>{line}</div>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  ) : expandedWorkouts.includes(workout.id) ? (
+                    <div className="recent-workout-metrics">
+                      {[workout.distance > 0 ? `${workout.distance} ק״מ` : '', workout.duration > 0 ? `${workout.duration} דקות` : ''].filter(Boolean).join(' • ')}
+                    </div>
+                  ) : null}
                 </div>
               </div>
-              <button type="button" className="btn-icon-del" onClick={() => deleteWorkout(workout.id)} title="מחק">✕</button>
+              <div className="recent-workout-actions">
+                <button
+                  type="button"
+                  className="recent-workout-toggle"
+                  onClick={() => toggleWorkoutDetails(workout.id)}
+                  aria-expanded={expandedWorkouts.includes(workout.id)}
+                  title={expandedWorkouts.includes(workout.id) ? 'הסתר פירוט' : 'הרחב פירוט'}
+                >
+                  {expandedWorkouts.includes(workout.id) ? '▲' : '▼'}
+                </button>
+                <button type="button" className="btn-icon-del" onClick={() => deleteWorkout(workout)} title="מחק">✕</button>
+              </div>
             </div>
           ))}
         </div>

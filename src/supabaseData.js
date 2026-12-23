@@ -321,6 +321,7 @@ export async function loadCloudState(userId) {
       actualWeight: item.actual_weight,
       status: item.status,
       notes: item.notes,
+      difficulty: item.difficulty,
       completedAt: item.completed_at,
     })),
   };
@@ -1112,6 +1113,7 @@ export async function insertPerformedSet(userId, performedSet) {
       actual_weight: performedSet.actualWeight ?? null,
       status: performedSet.status || 'completed',
       notes: performedSet.notes || '',
+      difficulty: performedSet.difficulty ?? null,
       completed_at: performedSet.completedAt || new Date().toISOString(),
     })
     .select('*')

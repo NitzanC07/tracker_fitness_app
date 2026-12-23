@@ -4,6 +4,7 @@ import {
   deleteExerciseConfiguration,
   insertExerciseConfiguration,
 } from '../../supabaseData';
+import { confirmDelete } from '../../utils/confirmDelete';
 
 const EMPTY_SELECTION = {
   baseExerciseId: '',
@@ -134,6 +135,14 @@ export default function ExerciseBuilder({ state, setState, showToast, cloud }) {
   };
 
   const removeConfiguration = async (configurationId) => {
+    const configuration = (state.exerciseConfigurations || []).find((item) => item.id === configurationId);
+    const baseExercise = BUILT_IN_EXERCISES.find(
+      (exercise) => exercise.id === configuration?.baseExerciseId,
+    );
+    const name = configuration?.customName?.trim() ||
+      buildAutomaticName(baseExercise, configuration) ||
+      'ההרכבה';
+    if (!confirmDelete(name)) return;
     setSaving(true);
     try {
       await deleteExerciseConfiguration(cloud.userId, configurationId);
