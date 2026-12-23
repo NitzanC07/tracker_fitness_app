@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BUILT_IN_EXERCISES } from '../../data/exercises';
+import {
+  BUILT_IN_EXERCISES,
+  EXERCISE_CATEGORIES,
+} from '../../data/exercises';
 import {
   deleteExerciseConfiguration,
   insertExerciseConfiguration,
@@ -35,6 +38,21 @@ export function buildAutomaticName(exercise, selection) {
   return parts.join(' ');
 }
 
+export function getConfigurationDisplayName(exercise, configuration) {
+  const customName = typeof configuration?.customName === 'string'
+    ? configuration.customName.trim()
+    : '';
+  return customName || buildAutomaticName(exercise, configuration) || 'תרגיל';
+}
+
+export function isSameExerciseVariant(first, second) {
+  if (!first || !second) return false;
+  const variantKeys = ['baseExerciseId', 'equipment', 'base', 'grip', 'position', 'execution'];
+  return variantKeys.every((key) =>
+    String(first[key] || '').trim() === String(second[key] || '').trim(),
+  );
+}
+
 export default function ExerciseBuilder({ state, setState, showToast, cloud }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -42,23 +60,35 @@ export default function ExerciseBuilder({ state, setState, showToast, cloud }) {
   const [selection, setSelection] = useState(EMPTY_SELECTION);
   const [saving, setSaving] = useState(false);
 
+  const sortedSavedConfigurations = useMemo(() =>
+    [...(state.exerciseConfigurations || [])].sort((first, second) => {
+      const firstExercise = BUILT_IN_EXERCISES.find(
+        (exercise) => exercise.id === first.baseExerciseId,
+      );
+      const secondExercise = BUILT_IN_EXERCISES.find(
+        (exercise) => exercise.id === second.baseExerciseId,
+      );
+      const firstName = getConfigurationDisplayName(firstExercise, first);
+      const secondName = getConfigurationDisplayName(secondExercise, second);
+      return firstName.localeCompare(secondName, 'he', { sensitivity: 'base' });
+    }),
+  [state.exerciseConfigurations]);
+
   const filteredExercises = useMemo(() => {
     const query = search.trim().toLowerCase();
     return BUILT_IN_EXERCISES.filter((exercise) => {
       const matchesCategory = categoryFilter === 'הכל' ||
-        exercise.category === categoryFilter ||
-        exercise.secondaryMuscles?.includes(categoryFilter);
+        exercise.category === categoryFilter;
       if (!matchesCategory) return false;
       if (!query) return true;
       return exercise.name.toLowerCase().includes(query) ||
         exercise.category.toLowerCase().includes(query) ||
-        exercise.movementPattern.toLowerCase().includes(query) ||
-        exercise.secondaryMuscles?.some((muscle) => muscle.toLowerCase().includes(query));
+        exercise.movementPattern.toLowerCase().includes(query);
     });
   }, [search, categoryFilter]);
 
   const categoryOptions = useMemo(() =>
-    ['הכל', ...Array.from(new Set(BUILT_IN_EXERCISES.map((exercise) => exercise.category)))],
+    ['הכל', ...EXERCISE_CATEGORIES],
   []);
 
   const selectedExercise = BUILT_IN_EXERCISES.find(
@@ -105,8 +135,24 @@ export default function ExerciseBuilder({ state, setState, showToast, cloud }) {
     isFavorite: selection.isFavorite,
   } : null;
 
+  const duplicateConfiguration = useMemo(() =>
+    configuration
+      ? (state.exerciseConfigurations || []).find((item) =>
+        isSameExerciseVariant(item, configuration),
+      ) || null
+      : null,
+  [configuration, state.exerciseConfigurations]);
+
   const saveConfiguration = async () => {
     if (!configuration) return showToast('נא לבחור תרגיל בסיס', 'error');
+    if (duplicateConfiguration) {
+      const duplicateExercise = BUILT_IN_EXERCISES.find(
+        (exercise) => exercise.id === duplicateConfiguration.baseExerciseId,
+      );
+      const duplicateName = getConfigurationDisplayName(duplicateExercise, duplicateConfiguration);
+      showToast(`הרכבה זו כבר קיימת: ${duplicateName}`, 'error');
+      return;
+    }
     setSaving(true);
     try {
       const saved = await insertExerciseConfiguration(cloud.userId, configuration);
@@ -139,9 +185,9 @@ export default function ExerciseBuilder({ state, setState, showToast, cloud }) {
     const baseExercise = BUILT_IN_EXERCISES.find(
       (exercise) => exercise.id === configuration?.baseExerciseId,
     );
-    const name = configuration?.customName?.trim() ||
-      buildAutomaticName(baseExercise, configuration) ||
-      'ההרכבה';
+    const name = configuration
+      ? getConfigurationDisplayName(baseExercise, configuration)
+      : 'ההרכבה';
     if (!confirmDelete(name)) return;
     setSaving(true);
     try {
@@ -208,13 +254,11 @@ export default function ExerciseBuilder({ state, setState, showToast, cloud }) {
             <div className="exercise-builder-saved">
               <span className="exercise-builder-preview-label">תרגילים שנשמרו</span>
               <div className="item-list">
-                {(state.exerciseConfigurations || []).map((item) => {
+                {sortedSavedConfigurations.map((item) => {
                   const baseExercise = BUILT_IN_EXERCISES.find(
                     (exercise) => exercise.id === item.baseExerciseId,
                   );
-                  const name = item.customName.trim() ||
-                    buildAutomaticName(baseExercise, item) ||
-                    'תרגיל';
+                  const name = getConfigurationDisplayName(baseExercise, item);
                   return (
                     <div className="list-item" key={item.id}>
                       <div className="list-item-content">
@@ -302,8 +346,23 @@ export default function ExerciseBuilder({ state, setState, showToast, cloud }) {
                 <strong>{displayName}</strong>
               </div>
 
-              <button type="button" className="btn btn-primary btn-block" onClick={saveConfiguration} disabled={saving}>
-                {saving ? 'שומר...' : 'שמור לשימוש חוזר'}
+              {duplicateConfiguration && (
+                <div className="exercise-builder-duplicate" role="alert">
+                  הרכבה זו כבר קיימת בשם <strong>
+                    {getConfigurationDisplayName(
+                      selectedExercise,
+                      duplicateConfiguration,
+                    )}
+                  </strong>
+                </div>
+              )}
+
+              <button type="button" className="btn btn-primary btn-block" onClick={saveConfiguration} disabled={saving || Boolean(duplicateConfiguration)}>
+                {saving
+                  ? 'שומר...'
+                  : duplicateConfiguration
+                    ? 'ההרכבה כבר שמורה'
+                    : 'שמור לשימוש חוזר'}
               </button>
             </>
           )}

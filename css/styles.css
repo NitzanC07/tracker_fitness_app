@@ -1122,6 +1122,16 @@ body.workout-active {
   font-weight: 700;
 }
 
+.exercise-builder-duplicate {
+  margin: -4px 0 12px;
+  padding: 9px 10px;
+  border: 1px solid #f59e0b;
+  border-radius: 10px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 0.82rem;
+}
+
 .workout-builder {
   display: flex;
   flex-direction: column;

@@ -466,18 +466,6 @@ create table if not exists public.exercise_configurations (
     check (custom_name is null or btrim(custom_name) <> '')
 );
 
-create unique index if not exists exercise_configurations_unique_variant_idx
-  on public.exercise_configurations (
-    user_id,
-    base_exercise_id,
-    coalesce(equipment, ''),
-    coalesce(base, ''),
-    coalesce(grip, ''),
-    coalesce(position, ''),
-    coalesce(execution, ''),
-    coalesce(custom_name, '')
-  );
-
 create table if not exists public.workout_templates (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -645,6 +633,77 @@ create index if not exists workouts_base_exercise_idx
 create index if not exists workouts_configuration_idx
   on public.workouts(configuration_id);
 
+-- Merge existing configurations that differ only by custom_name.
+do $$
+declare
+  table_record record;
+begin
+  drop table if exists pg_temp.exercise_configuration_merge_map;
+  create temp table exercise_configuration_merge_map (
+    duplicate_id uuid primary key,
+    keep_id uuid not null
+  ) on commit drop;
+
+  insert into exercise_configuration_merge_map (duplicate_id, keep_id)
+  with ranked as (
+    select
+      id,
+      first_value(id) over (
+        partition by
+          user_id,
+          base_exercise_id,
+          coalesce(equipment, ''),
+          coalesce(base, ''),
+          coalesce(grip, ''),
+          coalesce(position, ''),
+          coalesce(execution, '')
+        order by created_at, id
+      ) as keep_id
+    from public.exercise_configurations
+  )
+  select id, keep_id
+  from ranked
+  where id <> keep_id;
+
+  for table_record in
+    select table_name
+    from information_schema.columns
+    where table_schema = 'public'
+      and column_name = 'configuration_id'
+      and table_name in (
+        'block_exercises',
+        'performed_sets',
+        'workout_sessions',
+        'workouts'
+      )
+  loop
+    execute format(
+      'update public.%I as target
+       set configuration_id = merge_map.keep_id
+       from pg_temp.exercise_configuration_merge_map as merge_map
+       where target.configuration_id = merge_map.duplicate_id',
+      table_record.table_name
+    );
+  end loop;
+
+  delete from public.exercise_configurations as configuration
+  using exercise_configuration_merge_map as merge_map
+  where configuration.id = merge_map.duplicate_id;
+end;
+$$;
+
+drop index if exists public.exercise_configurations_unique_variant_idx;
+create unique index exercise_configurations_unique_variant_idx
+  on public.exercise_configurations (
+    user_id,
+    base_exercise_id,
+    coalesce(equipment, ''),
+    coalesce(base, ''),
+    coalesce(grip, ''),
+    coalesce(position, ''),
+    coalesce(execution, '')
+  );
+
 grant select on public.base_exercises to authenticated;
 grant select, insert, update, delete on public.exercise_configurations to authenticated;
 grant select, insert, update, delete on public.workout_templates to authenticated;
@@ -760,22 +819,27 @@ insert into public.base_exercises (
 ) values
   ('builtin-squat', 'סקוואט', 'רגליים', array['ישבן','מותניים'], 'דחיפה בפלג גוף תחתון', '{"equipment":["משקל גוף","מוט","משקולות יד","קטלבל","גומייה","מכונה"],"base":["רצפה יציבה","בוסו"],"position":["עמידה"],"execution":["דו-צדדי","חד-צדדי"]}'::jsonb),
   ('builtin-bench-press', 'לחיצת חזה', 'חזה', array['יד אחורית','כתפיים'], 'דחיפה בפלג גוף עליון', '{"equipment":["מוט","משקולות יד","מכונה","כבלים"],"base":["ספסל שטוח","ספסל בשיפוע חיובי","ספסל בשיפוע שלילי"],"grip":["רגילה","צרה","רחבה","ניטרלית"],"position":["שכיבה"],"execution":["דו-צדדי"]}'::jsonb),
-  ('builtin-deadlift', 'דדליפט', 'גב ורגליים', array['ישבן','מותניים'], 'משיכה / ציר ירך בפלג גוף תחתון', '{"equipment":["מוט","משקולות יד","קטלבל","מכונה"],"base":["רצפה יציבה"],"grip":["רגילה","הפוכה","ניטרלית"],"position":["עמידה"],"execution":["דו-צדדי"]}'::jsonb),
+  ('builtin-deadlift', 'דדליפט', 'גב', array['ישבן','מותניים'], 'משיכה / ציר ירך בפלג גוף תחתון', '{"equipment":["מוט","משקולות יד","קטלבל","מכונה"],"base":["רצפה יציבה"],"grip":["רגילה","הפוכה","ניטרלית"],"position":["עמידה"],"execution":["דו-צדדי","חד-צדדי"]}'::jsonb),
   ('builtin-pull-up', 'מתח', 'גב', array['יד קדמית'], 'משיכה בפלג גוף עליון', '{"equipment":["משקל גוף","משקולות יד"],"base":["רצפה יציבה"],"grip":["רגילה","רחבה","ניטרלית","הפוכה"],"position":["עמידה"],"execution":["דו-צדדי"]}'::jsonb),
-  ('builtin-row', 'חתירה', 'גב', array['יד קדמית','ישבן'], 'משיכה בפלג גוף עליון', '{"equipment":["מוט","משקולות יד","מכונה","כבלים","גומייה"],"base":["רצפה יציבה","ספסל שטוח"],"grip":["רגילה","צרה","רחבה","ניטרלית"],"position":["עמידה","ישיבה"],"execution":["דו-צדדי","חד-צדדי"]}'::jsonb),
+  ('builtin-row', 'חתירה', 'גב', array['יד קדמית'], 'משיכה בפלג גוף עליון', '{"equipment":["מוט","משקולות יד","מכונה","כבלים","גומייה"],"base":["רצפה יציבה","ספסל שטוח"],"grip":["רגילה","צרה","רחבה","ניטרלית"],"position":["עמידה","ישיבה"],"execution":["דו-צדדי","חד-צדדי"]}'::jsonb),
   ('builtin-shoulder-press', 'לחיצת כתפיים', 'כתפיים', array['יד אחורית'], 'דחיפה בפלג גוף עליון', '{"equipment":["מוט","משקולות יד","מכונה","כבלים"],"base":["רצפה יציבה","ספסל שטוח"],"grip":["רגילה","ניטרלית"],"position":["עמידה","ישיבה"],"execution":["דו-צדדי"]}'::jsonb),
   ('builtin-lunge', 'מכרעים', 'רגליים', array['ישבן'], 'דחיפה בפלג גוף תחתון', '{"equipment":["משקל גוף","משקולות יד","מוט","קטלבל"],"base":["רצפה יציבה","בוסו"],"position":["עמידה"],"execution":["דו-צדדי","חד-צדדי","לסירוגין"]}'::jsonb),
   ('builtin-leg-press', 'לחיצת רגליים', 'רגליים', array['ישבן'], 'דחיפה בפלג גוף תחתון', '{"equipment":["מכונה"],"base":["רצפה יציבה"],"position":["ישיבה"],"execution":["דו-צדדי","חד-צדדי"]}'::jsonb),
-  ('builtin-leg-curl', 'כיפוף רגליים', 'רגליים אחוריות', array[]::text[], 'משיכה / ציר ירך בפלג גוף תחתון', '{"equipment":["מכונה"],"base":["רצפה יציבה","ספסל שטוח"],"position":["שכיבה","ישיבה"],"execution":["דו-צדדי","חד-צדדי"]}'::jsonb),
-  ('builtin-leg-extension', 'פישוק רגליים', 'רגליים קדמיות', array[]::text[], 'דחיפה בפלג גוף תחתון', '{"equipment":["מכונה"],"base":["רצפה יציבה"],"position":["ישיבה"],"execution":["דו-צדדי","חד-צדדי"]}'::jsonb),
-  ('builtin-bicep-curl', 'כפיפת יד קדמית', 'זרועות', array['כתפיים'], 'משיכה בפלג גוף עליון', '{"equipment":["מוט","משקולות יד","מכונה","כבלים","גומייה"],"base":["רצפה יציבה","ספסל שטוח"],"grip":["רגילה","רחבה","צרה","ניטרלית"],"position":["עמידה","ישיבה"],"execution":["דו-צדדי","חד-צדדי","לסירוגין"]}'::jsonb),
-  ('builtin-tricep-extension', 'פשיטת יד אחורית', 'זרועות', array['כתפיים'], 'דחיפה בפלג גוף עליון', '{"equipment":["מוט","משקולות יד","מכונה","כבלים","גומייה"],"base":["רצפה יציבה","ספסל שטוח"],"grip":["רגילה","ניטרלית"],"position":["עמידה","ישיבה"],"execution":["דו-צדדי","חד-צדדי"]}'::jsonb),
-  ('builtin-lateral-raise', 'הרמת צד', 'כתפיים', array[]::text[], 'דחיפה בפלג גוף עליון', '{"equipment":["משקולות יד","כבלים","גומייה"],"base":["רצפה יציבה"],"position":["עמידה","ישיבה"],"execution":["דו-צדדי","חד-צדדי","לסירוגין"]}'::jsonb),
+  ('builtin-leg-curl', 'כפיפת ברכיים', 'רגליים', array[]::text[], 'משיכה / ציר ירך בפלג גוף תחתון', '{"equipment":["מכונה"],"base":["רצפה יציבה","ספסל שטוח"],"position":["שכיבה","ישיבה"],"execution":["דו-צדדי","חד-צדדי"]}'::jsonb),
+  ('builtin-leg-extension', 'הרחקת רגליים', 'רגליים', array[]::text[], 'דחיפה בפלג גוף תחתון', '{"equipment":["מכונה","גומייה"],"base":["רצפה יציבה"],"position":["ישיבה"],"execution":["דו-צדדי","חד-צדדי"]}'::jsonb),
+  ('builtin-bicep-curl', 'כפיפת מרפקים', 'זרועות', array['כתפיים'], 'משיכה בפלג גוף עליון', '{"equipment":["מוט","משקולות יד","מכונה","כבלים","גומייה"],"base":["רצפה יציבה","ספסל שטוח"],"grip":["רגילה","רחבה","צרה","ניטרלית"],"position":["עמידה","ישיבה"],"execution":["דו-צדדי","חד-צדדי","לסירוגין"]}'::jsonb),
+  ('builtin-tricep-extension', 'פשיטת מרפקים', 'זרועות', array['כתפיים'], 'דחיפה בפלג גוף עליון', '{"equipment":["מוט","משקולות יד","מכונה","כבלים","גומייה"],"base":["רצפה יציבה","ספסל שטוח"],"grip":["רגילה","ניטרלית"],"position":["עמידה","ישיבה"],"execution":["דו-צדדי","חד-צדדי"]}'::jsonb),
+  ('builtin-lateral-raise', 'הרחקת כתפיים', 'כתפיים', array[]::text[], 'דחיפה בפלג גוף עליון', '{"equipment":["משקולות יד","כבלים","גומייה"],"base":["רצפה יציבה"],"position":["עמידה","ישיבה"],"execution":["דו-צדדי","חד-צדדי","לסירוגין"]}'::jsonb),
+  ('builtin-hip-thrust', 'Hip Thrust', 'ישבן', array['רגליים אחוריות','מותניים'], 'דחיפה בפלג גוף תחתון', '{"equipment":["משקל גוף","מוט","משקולות יד","כבלים","גומייה","מכונה"],"base":["ספסל שטוח","רצפה יציבה","בוסו"],"position":["שכיבה"],"execution":["דו-צדדי","חד-צדדי"]}'::jsonb),
+  ('builtin-calf-raise', 'הרמת עקבים', 'רגליים', array[]::text[], 'דחיפה בפלג גוף תחתון', '{"equipment":["משקל גוף","מכונה","מוט","משקולות יד","קטלבל"],"base":["רצפה יציבה","ספסל שטוח"],"position":["עמידה","ישיבה"],"execution":["דו-צדדי","חד-צדדי"]}'::jsonb),
+  ('builtin-prone-shoulder-blade-raise', 'הרמת שכמות', 'גב', array['כתפיים'], 'משיכה בפלג גוף עליון', '{"equipment":["משקל גוף","משקולות יד","כבלים","גומייה"],"base":["רצפה יציבה"],"position":["שכיבה"],"execution":["דו-צדדי","חד-צדדי"]}'::jsonb),
   ('builtin-plank', 'פלאנק', 'ליבה', array['כתפיים'], 'ליבה וייצוב', '{"equipment":["משקל גוף"],"base":["רצפה יציבה","בוסו"],"position":["שכיבה"],"execution":["דו-צדדי"]}'::jsonb),
   ('builtin-crunch', 'כפיפות בטן', 'ליבה', array[]::text[], 'ליבה וייצוב', '{"equipment":["משקל גוף","משקולות יד"],"base":["רצפה יציבה","בוסו"],"position":["שכיבה"],"execution":["דו-צדדי"]}'::jsonb),
+  ('builtin-bicycle-crunch', 'כפיפות בטן בהצלבה (אופניים)', 'ליבה', array[]::text[], 'ליבה וייצוב', '{"equipment":["משקל גוף"],"base":["רצפה יציבה"],"position":["שכיבה"],"execution":["לסירוגין"]}'::jsonb),
+  ('builtin-leg-raise', 'הרמת רגליים', 'ליבה', array['ישבן'], 'ליבה וייצוב', '{"equipment":["משקל גוף"],"base":["רצפה יציבה","ספסל שטוח","בוסו"],"position":["שכיבה","ישיבה"],"execution":["כיפוף הברכיים","רגליים ישרות"]}'::jsonb),
   ('builtin-russian-twist', 'טוויסט רוסי', 'ליבה', array[]::text[], 'ליבה וייצוב', '{"equipment":["משקל גוף","משקולות יד","קטלבל"],"base":["רצפה יציבה"],"position":["ישיבה"],"execution":["דו-צדדי","לסירוגין"]}'::jsonb),
-  ('builtin-push-up', 'שכיבות שמיכה', 'חזה', array['יד אחורית','כתפיים','ליבה'], 'דחיפה בפלג גוף עליון', '{"equipment":["משקל גוף"],"base":["רצפה יציבה","ידיים מוגבהות","בוסו"],"grip":["רגילה","רחבה","צרה"],"position":["שכיבה"],"execution":["דו-צדדי"]}'::jsonb),
-  ('builtin-dip', 'מקבילים', 'חזה וזרועות', array['יד אחורית','כתפיים'], 'דחיפה בפלג גוף עליון', '{"equipment":["משקל גוף"],"base":["רצפה יציבה"],"grip":["רגילה","ניטרלית"],"position":["עמידה"],"execution":["דו-צדדי"]}'::jsonb)
+  ('builtin-push-up', 'שכיבות שמיכה', 'חזה', array['יד אחורית','כתפיים','ליבה'], 'דחיפה בפלג גוף עליון', '{"equipment":["משקל גוף"],"base":["רצפה יציבה","שיפוע חיובי","שיפוע שלילי","בוסו"],"grip":["רגילה","רחבה","צרה"],"position":["שכיבה"],"execution":["דו-צדדי"]}'::jsonb),
+  ('builtin-dip', 'מקבילים', 'זרועות', array['חזה','כתפיים'], 'דחיפה בפלג גוף עליון', '{"equipment":["משקל גוף","משקולת יד","קטלבל"],"base":["רצפה יציבה"],"grip":["רגילה","ניטרלית"],"position":["עמידה"],"execution":["דו-צדדי"]}'::jsonb)
 on conflict (id) do update set
   name = excluded.name,
   primary_muscle_group = excluded.primary_muscle_group,

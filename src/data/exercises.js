@@ -7,9 +7,20 @@ export const MOVEMENT_PATTERNS = [
   'אחר / משולב',
 ];
 
+export const EXERCISE_CATEGORIES = [
+  'רגליים',
+  'ישבן',
+  'גב',
+  'חזה',
+  'זרועות',
+  'כתפיים',
+  'ליבה',
+  'שיווי משקל וקואורדינציה',
+];
+
 export const EXERCISE_ATTRIBUTE_OPTIONS = {
-  equipment: ['מוט', 'משקולות יד', 'מכונה', 'כבלים', 'גומייה', 'קטלבל', 'משקל גוף'],
-  base: ['רצפה יציבה', 'בוסו', 'ספסל שטוח', 'ספסל בשיפוע חיובי', 'ספסל בשיפוע שלילי', 'ידיים מוגבהות'],
+  equipment: ['מוט', 'משקולות יד', 'מכונה', 'כבלים', 'גומייה', 'קטלבל', 'משקל גוף', 'לוח פילאטיס'],
+  base: ['רצפה יציבה', 'בוסו', 'ספסל שטוח', 'ספסל בשיפוע חיובי', 'ספסל בשיפוע שלילי'],
   grip: ['רגילה', 'צרה', 'רחבה', 'ניטרלית', 'הפוכה'],
   position: ['עמידה', 'ישיבה', 'שכיבה'],
   execution: ['דו-צדדי', 'חד-צדדי', 'לסירוגין'],
@@ -54,7 +65,7 @@ export const BUILT_IN_EXERCISES = [
   {
     id: 'builtin-deadlift',
     name: 'דדליפט',
-    category: 'גב ורגליים',
+    category: 'גב',
     secondaryMuscles: ['ישבן', 'מותניים'],
     movementPattern: 'משיכה / ציר ירך בפלג גוף תחתון',
     attributes: {
@@ -135,8 +146,8 @@ export const BUILT_IN_EXERCISES = [
   },
   {
     id: 'builtin-leg-curl',
-    name: 'כיפוף רגליים',
-    category: 'רגליים אחוריות',
+    name: 'כפיפת ברכיים',
+    category: 'רגליים',
     secondaryMuscles: [],
     movementPattern: 'משיכה / ציר ירך בפלג גוף תחתון',
     attributes: {
@@ -148,12 +159,12 @@ export const BUILT_IN_EXERCISES = [
   },
   {
     id: 'builtin-leg-extension',
-    name: 'פישוק רגליים',
-    category: 'רגליים קדמיות',
+    name: 'הרחקת רגליים',
+    category: 'רגליים',
     secondaryMuscles: [],
     movementPattern: 'דחיפה בפלג גוף תחתון',
     attributes: {
-      ...ATTRIBUTES.equipment(['מכונה']),
+      ...ATTRIBUTES.equipment(['מכונה', 'גומייה']),
       ...ATTRIBUTES.base(['רצפה יציבה']),
       ...ATTRIBUTES.position(['ישיבה']),
       ...ATTRIBUTES.execution(['דו-צדדי', 'חד-צדדי']),
@@ -161,7 +172,7 @@ export const BUILT_IN_EXERCISES = [
   },
   {
     id: 'builtin-bicep-curl',
-    name: 'כפיפת יד קדמית',
+    name: 'כפיפת מרפקים',
     category: 'זרועות',
     secondaryMuscles: ['כתפיים'],
     movementPattern: 'משיכה בפלג גוף עליון',
@@ -175,7 +186,7 @@ export const BUILT_IN_EXERCISES = [
   },
   {
     id: 'builtin-tricep-extension',
-    name: 'פשיטת יד אחורית',
+    name: 'פשיטת מרפקים',
     category: 'זרועות',
     secondaryMuscles: ['כתפיים'],
     movementPattern: 'דחיפה בפלג גוף עליון',
@@ -216,7 +227,7 @@ export const BUILT_IN_EXERCISES = [
   {
     id: 'builtin-calf-raise',
     name: 'הרמת עקבים',
-    category: 'רגליים - תאומים',
+    category: 'רגליים',
     secondaryMuscles: [],
     movementPattern: 'דחיפה בפלג גוף תחתון',
     attributes: {
@@ -228,8 +239,8 @@ export const BUILT_IN_EXERCISES = [
   },
   {
     id: 'builtin-prone-shoulder-blade-raise',
-    name: 'הרמת שכמות בשכיבה על הבטן',
-    category: 'גב עליון - שכמות',
+    name: 'הרמת שכמות',
+    category: 'גב',
     secondaryMuscles: ['כתפיים'],
     movementPattern: 'משיכה בפלג גוף עליון',
     attributes: {
@@ -268,7 +279,7 @@ export const BUILT_IN_EXERCISES = [
   },
   {
     id: 'builtin-bicycle-crunch',
-    name: 'כפיפות בטן עם טוויסט (אופניים)',
+    name: 'כפיפות בטן בהצלבה (אופניים)',
     category: 'ליבה',
     secondaryMuscles: [],
     movementPattern: 'ליבה וייצוב',
@@ -286,8 +297,8 @@ export const BUILT_IN_EXERCISES = [
     secondaryMuscles: ['ישבן'],
     movementPattern: 'ליבה וייצוב',
     attributes: {
-      ...ATTRIBUTES.equipment(['משקל גוף', 'מוט']),
-      ...ATTRIBUTES.base(['רצפה יציבה', 'ספסל שטוח']),
+      ...ATTRIBUTES.equipment(['משקל גוף']),
+      ...ATTRIBUTES.base(['רצפה יציבה', 'ספסל שטוח', 'בוסו']),
       ...ATTRIBUTES.position(['שכיבה', 'ישיבה']),
       ...ATTRIBUTES.execution(['כיפוף הברכיים', 'רגליים ישרות']),
     },
@@ -313,7 +324,7 @@ export const BUILT_IN_EXERCISES = [
     movementPattern: 'דחיפה בפלג גוף עליון',
     attributes: {
       ...ATTRIBUTES.equipment(['משקל גוף']),
-      ...ATTRIBUTES.base(['רצפה יציבה', 'ידיים מוגבהות', 'בוסו']),
+      ...ATTRIBUTES.base(['רצפה יציבה', 'שיפוע חיובי', 'שיפוע שלילי', 'בוסו']),
       ...ATTRIBUTES.grip(['רגילה', 'רחבה', 'צרה']),
       ...ATTRIBUTES.position(['שכיבה']),
       ...ATTRIBUTES.execution(['דו-צדדי']),
@@ -322,11 +333,11 @@ export const BUILT_IN_EXERCISES = [
   {
     id: 'builtin-dip',
     name: 'מקבילים',
-    category: 'חזה וזרועות',
-    secondaryMuscles: ['יד אחורית', 'כתפיים'],
+    category: 'זרועות',
+    secondaryMuscles: ['חזה', 'כתפיים'],
     movementPattern: 'דחיפה בפלג גוף עליון',
     attributes: {
-      ...ATTRIBUTES.equipment(['משקל גוף']),
+      ...ATTRIBUTES.equipment(['משקל גוף', 'משקולת יד', 'קטלבל']),
       ...ATTRIBUTES.base(['רצפה יציבה']),
       ...ATTRIBUTES.grip(['רגילה', 'ניטרלית']),
       ...ATTRIBUTES.position(['עמידה']),
