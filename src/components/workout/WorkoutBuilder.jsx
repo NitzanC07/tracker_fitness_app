@@ -1,7 +1,44 @@
 import { useMemo, useState } from 'react';
 import { BUILT_IN_EXERCISES } from '../../data/exercises';
-import { deleteWorkoutTemplate, insertWorkoutTemplate } from '../../supabaseData';
+import {
+  buildAutomaticName,
+} from '../../utils/exerciseConfiguration';
+import {
+  deleteWorkoutTemplate,
+  findOrCreateExerciseConfiguration,
+  insertWorkoutTemplate,
+  updateWorkoutTemplate,
+} from '../../supabaseData';
 import { confirmDelete } from '../../utils/confirmDelete';
+
+function getTemplateSaveErrorMessage(error) {
+  const code = error?.code;
+  const message = String(error?.message || '').trim();
+  const detail = String(error?.details || '').trim();
+
+  if (code === '23503') {
+    if (message.includes('configuration_id') || detail.includes('configuration_id')) {
+      return 'שמירת תבנית האימון נכשלה: אחד מהתרגילים כבר אינו קיים במאגר. הסר אותו מהבלוק והוסף אותו מחדש.';
+    }
+    return 'שמירת תבנית האימון נכשלה: קיימת הפניה לתרגיל או לנתון שכבר אינו קיים.';
+  }
+  if (code === '23505') {
+    return 'שמירת תבנית האימון נכשלה: תבנית עם אותה מיקום או שם כבר קיימת.';
+  }
+  if (code === '23514') {
+    return 'שמירת תבנית האימון נכשלה: אחד מהנתונים אינו תקין (לדוגמה: מספר סבבים או מנוחה שלילית).';
+  }
+  if (code === '42501' || code === 'PGRST301') {
+    return 'שמירת תבנית האימון נכשלה: אין הרשאה לשמור למשתמש הנוכחי. רענן את ההתחברות ונסה שוב.';
+  }
+  if (code === 'PGRST204' || code === '42703') {
+    return 'שמירת תבנית האימון נכשלה: מבנה הנתונים בענן אינו תואם לגרסת האפליקציה.';
+  }
+  if (message) {
+    return `שמירת תבנית האימון נכשלה: ${message}`;
+  }
+  return 'שמירת תבנית האימון נכשלה: אירעה שגיאה בלתי מזוהה.';
+}
 
 const BLOCK_LABELS = {
   straight: 'סטים רגילים',
@@ -16,6 +53,17 @@ export default function WorkoutBuilder({ state, setState, showToast, cloud, onSt
   const [templateDescription, setTemplateDescription] = useState('');
   const [blocks, setBlocks] = useState([]);
   const [saving, setSaving] = useState(false);
+  const [editingTemplateId, setEditingTemplateId] = useState(null);
+  const [exerciseDraftBlockId, setExerciseDraftBlockId] = useState(null);
+  const [exerciseDraft, setExerciseDraft] = useState({
+    baseExerciseId: '',
+    equipment: '',
+    base: '',
+    grip: '',
+    position: '',
+    execution: '',
+    customName: '',
+  });
 
   const configurations = state.exerciseConfigurations || [];
   const configurationOptions = useMemo(() => configurations.map((configuration) => {
@@ -79,12 +127,11 @@ export default function WorkoutBuilder({ state, setState, showToast, cloud, onSt
     );
   };
 
-  const addExercise = (blockId) => {
-    if (!configurationOptions.length) {
-      showToast('שמור תחילה הרכבת תרגיל לשימוש חוזר', 'error');
-      return;
-    }
-    const configuration = configurationOptions[0];
+  const addSavedExercise = (blockId, configurationOrId) => {
+    const configuration = typeof configurationOrId === 'object'
+      ? configurationOrId
+      : configurations.find((item) => item.id === configurationOrId);
+    if (!configuration) return;
     const baseExercise = BUILT_IN_EXERCISES.find(
       (item) => item.id === configuration?.baseExerciseId,
     );
@@ -109,6 +156,89 @@ export default function WorkoutBuilder({ state, setState, showToast, cloud, onSt
         ],
       };
     }));
+  };
+
+  const openExerciseDraft = (blockId) => {
+    setExerciseDraftBlockId((current) => current === blockId ? null : blockId);
+    setExerciseDraft({
+      baseExerciseId: '',
+      equipment: '',
+      base: '',
+      grip: '',
+      position: '',
+      execution: '',
+      customName: '',
+    });
+  };
+
+  const updateExerciseDraft = (key, value) => {
+    setExerciseDraft((previous) => {
+      const next = { ...previous, [key]: value };
+      if (key === 'baseExerciseId') {
+        const exercise = BUILT_IN_EXERCISES.find((item) => item.id === value);
+        for (const attributeName of ['equipment', 'base', 'grip', 'position', 'execution']) {
+          const allowed = exercise?.attributes?.[attributeName] || [];
+          if (allowed.length && !allowed.includes(next[attributeName])) {
+            next[attributeName] = '';
+          }
+        }
+      }
+      return next;
+    });
+  };
+
+  const addNewExercise = async (blockId) => {
+    if (!exerciseDraft.baseExerciseId) {
+      showToast('נא לבחור תרגיל בסיס', 'error');
+      return;
+    }
+
+    const baseExercise = BUILT_IN_EXERCISES.find(
+      (item) => item.id === exerciseDraft.baseExerciseId,
+    );
+    const configuration = {
+      id: null,
+      baseExerciseId: exerciseDraft.baseExerciseId,
+      baseExerciseName: baseExercise?.name || '',
+      equipment: exerciseDraft.equipment,
+      base: exerciseDraft.base,
+      grip: exerciseDraft.grip,
+      position: exerciseDraft.position,
+      execution: exerciseDraft.execution,
+      customName: exerciseDraft.customName.trim(),
+    };
+
+    setSaving(true);
+    try {
+      const saved = await findOrCreateExerciseConfiguration(cloud.userId, configuration);
+      const savedConfiguration = {
+        ...configuration,
+        id: saved.id,
+      };
+      setState((previous) => ({
+        ...previous,
+        exerciseConfigurations: [
+          ...(previous.exerciseConfigurations || []).filter((item) =>
+            item.id !== savedConfiguration.id,
+          ),
+          savedConfiguration,
+        ],
+      }));
+      addSavedExercise(blockId, savedConfiguration);
+      setExerciseDraftBlockId(null);
+      showToast('התרגיל נוסף לאימון', 'success');
+    } catch (error) {
+      console.error('Exercise creation while building workout failed:', error);
+      const message = String(error?.message || '').trim();
+      showToast(
+        message
+          ? `הוספת התרגיל לאימון נכשלה: ${message}`
+          : 'הוספת התרגיל לאימון נכשלה',
+        'error',
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   const updateExercise = (blockId, exerciseId, updates) => {
@@ -162,17 +292,43 @@ export default function WorkoutBuilder({ state, setState, showToast, cloud, onSt
     )) {
       return showToast('סופר סט יכול להכיל עד שלושה תרגילים', 'error');
     }
-
-    const template = {
-      id: `workout-template-${Date.now()}`,
-      name: templateName.trim(),
-      description: templateDescription.trim(),
-      blocks,
-    };
-
     setSaving(true);
     try {
-      const saved = await insertWorkoutTemplate(cloud.userId, template);
+      const normalizedBlocks = [];
+      for (const block of blocks) {
+        const normalizedExercises = [];
+        for (const exercise of block.exercises || []) {
+          const configuration = configurations.find((item) =>
+            item.id === exercise.configurationId,
+          );
+          if (!configuration) {
+            throw new Error('אחד מהתרגילים אינו קיים בהגדרות האימון. הסר אותו מהבלוק והוסף אותו מחדש.');
+          }
+          const savedConfiguration = await findOrCreateExerciseConfiguration(
+            cloud.userId,
+            configuration,
+          );
+          normalizedExercises.push({
+            ...exercise,
+            configurationId: savedConfiguration.id,
+          });
+        }
+        normalizedBlocks.push({
+          ...block,
+          exercises: normalizedExercises,
+        });
+      }
+
+      const template = {
+        id: `workout-template-${Date.now()}`,
+        name: templateName.trim(),
+        description: templateDescription.trim(),
+        blocks: normalizedBlocks,
+      };
+
+      const saved = editingTemplateId
+        ? await updateWorkoutTemplate(cloud.userId, { ...template, id: editingTemplateId })
+        : await insertWorkoutTemplate(cloud.userId, template);
       setState((previous) => ({
         ...previous,
         workoutTemplates: [
@@ -183,13 +339,23 @@ export default function WorkoutBuilder({ state, setState, showToast, cloud, onSt
       setTemplateName('');
       setTemplateDescription('');
       setBlocks([]);
-      showToast('תבנית האימון נשמרה!', 'success');
+      setEditingTemplateId(null);
+      showToast(editingTemplateId ? 'תבנית האימון עודכנה!' : 'תבנית האימון נשמרה!', 'success');
     } catch (error) {
       console.error('Workout template save failed:', error);
-      showToast('שמירת תבנית האימון נכשלה', 'error');
+      showToast(getTemplateSaveErrorMessage(error), 'error');
     } finally {
       setSaving(false);
     }
+  };
+
+  const editTemplate = (template) => {
+    setEditingTemplateId(template.id);
+    setTemplateName(template.name);
+    setTemplateDescription(template.description || '');
+    setBlocks(JSON.parse(JSON.stringify(template.blocks || [])));
+    setExerciseDraftBlockId(null);
+    setOpen(true);
   };
 
   const removeTemplate = async (templateId) => {
@@ -432,9 +598,91 @@ export default function WorkoutBuilder({ state, setState, showToast, cloud, onSt
                       })}
                   </div>
 
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => addExercise(block.id)}>
-                    + הוסף תרגיל לבלוק
-                  </button>
+                  {exerciseDraftBlockId === block.id ? (
+                    <div className="workout-exercise-draft">
+                      <div className="form-group">
+                        <label className="form-label" htmlFor={`draft-base-${block.id}`}>תרגיל בסיס</label>
+                        <select
+                          id={`draft-base-${block.id}`}
+                          className="select"
+                          value={exerciseDraft.baseExerciseId}
+                          onChange={(event) => updateExerciseDraft('baseExerciseId', event.target.value)}
+                        >
+                          <option value="">בחר תרגיל</option>
+                          {BUILT_IN_EXERCISES.map((exercise) => (
+                            <option value={exercise.id} key={exercise.id}>
+                              {exercise.category} · {exercise.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {exerciseDraft.baseExerciseId && (
+                        <>
+                          <div className="workout-exercise-draft-grid">
+                            {[
+                              ['equipment', 'ציוד'],
+                              ['base', 'בסיס הביצוע'],
+                              ['grip', 'אחיזה'],
+                              ['position', 'תנוחה'],
+                              ['execution', 'אופן ביצוע'],
+                            ].map(([key, label]) => {
+                              const exercise = BUILT_IN_EXERCISES.find(
+                                (item) => item.id === exerciseDraft.baseExerciseId,
+                              );
+                              const values = exercise?.attributes?.[key] || [];
+                              if (!values.length) return null;
+                              return (
+                                <div className="form-group" key={key}>
+                                  <label className="form-label" htmlFor={`draft-${key}-${block.id}`}>{label}</label>
+                                  <select
+                                    id={`draft-${key}-${block.id}`}
+                                    className="select"
+                                    value={exerciseDraft[key]}
+                                    onChange={(event) => updateExerciseDraft(key, event.target.value)}
+                                  >
+                                    <option value="">לא נבחר</option>
+                                    {values.map((value) => (
+                                      <option value={value} key={value}>{value}</option>
+                                    ))}
+                                  </select>
+                                </div>
+                              );
+                            })}
+                          </div>
+
+                          <div className="form-group">
+                            <label className="form-label" htmlFor={`draft-name-${block.id}`}>שם חופשי (אופציונלי)</label>
+                            <input
+                              id={`draft-name-${block.id}`}
+                              className="input"
+                              value={exerciseDraft.customName}
+                              onChange={(event) => updateExerciseDraft('customName', event.target.value)}
+                              placeholder={
+                                buildAutomaticName(
+                                  BUILT_IN_EXERCISES.find((item) => item.id === exerciseDraft.baseExerciseId),
+                                  exerciseDraft,
+                                )
+                              }
+                            />
+                          </div>
+
+                          <div className="workout-draft-actions">
+                            <button type="button" className="btn btn-primary btn-sm" onClick={() => addNewExercise(block.id)} disabled={saving}>
+                              הוסף לאימון
+                            </button>
+                            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setExerciseDraftBlockId(null)}>
+                              ביטול
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  ) : (
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => openExerciseDraft(block.id)}>
+                      + הוסף תרגיל לבלוק
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
@@ -442,8 +690,23 @@ export default function WorkoutBuilder({ state, setState, showToast, cloud, onSt
           )}
 
           <button type="button" className="btn btn-primary btn-block" onClick={saveTemplate} disabled={saving}>
-            {saving ? 'שומר...' : 'שמור תבנית אימון'}
+            {saving ? 'שומר...' : editingTemplateId ? 'עדכן תבנית אימון' : 'שמור תבנית אימון'}
           </button>
+          {editingTemplateId && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-block"
+              onClick={() => {
+                setEditingTemplateId(null);
+                setTemplateName('');
+                setTemplateDescription('');
+                setBlocks([]);
+                setExerciseDraftBlockId(null);
+              }}
+            >
+              בטל עריכה
+            </button>
+          )}
         </div>
       )}
 
@@ -461,6 +724,9 @@ export default function WorkoutBuilder({ state, setState, showToast, cloud, onSt
               <div className="workout-block-controls">
                 <button type="button" className="btn btn-primary btn-sm" onClick={() => onStartTemplate?.(template.id)}>
                   הפעל
+                </button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => editTemplate(template)}>
+                  ערוך
                 </button>
                 <button type="button" className="btn-icon-del" onClick={() => removeTemplate(template.id)} title="מחק תבנית">✕</button>
               </div>

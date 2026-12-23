@@ -288,7 +288,6 @@ export async function loadCloudState(userId) {
       position: item.position || '',
       execution: item.execution || '',
       customName: item.custom_name || '',
-      isFavorite: item.is_favorite,
     })),
     workoutTemplates: (workoutTemplatesResult.data || []).map((item) => ({
       id: item.id,
@@ -907,7 +906,6 @@ export async function insertExerciseConfiguration(userId, configuration) {
       position: configuration.position || null,
       execution: configuration.execution || null,
       custom_name: configuration.customName || null,
-      is_favorite: configuration.isFavorite || false,
     })
     .select('*')
     .single();
@@ -915,27 +913,36 @@ export async function insertExerciseConfiguration(userId, configuration) {
   return data;
 }
 
-export async function updateExerciseConfiguration(userId, configuration) {
+export async function findOrCreateExerciseConfiguration(userId, configuration) {
   const client = requireSupabase();
-  const { data, error } = await client
+  let query = client
     .from('exercise_configurations')
-    .update({
-      base_exercise_id: configuration.baseExerciseId,
-      equipment: configuration.equipment || null,
-      base: configuration.base || null,
-      grip: configuration.grip || null,
-      position: configuration.position || null,
-      execution: configuration.execution || null,
-      custom_name: configuration.customName || null,
-      is_favorite: configuration.isFavorite || false,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', configuration.id)
-    .eq('user_id', userId)
     .select('*')
-    .single();
+    .eq('user_id', userId)
+    .eq('base_exercise_id', configuration.baseExerciseId);
+
+  for (const [column, value] of [
+    ['equipment', configuration.equipment || null],
+    ['base', configuration.base || null],
+    ['grip', configuration.grip || null],
+    ['position', configuration.position || null],
+    ['execution', configuration.execution || null],
+  ]) {
+    if (value === null) query = query.is(column, null);
+    else query = query.eq(column, value);
+  }
+
+  if (configuration.customName) {
+    query = query.eq('custom_name', configuration.customName);
+  } else {
+    query = query.is('custom_name', null);
+  }
+
+  const { data, error } = await query.limit(1).maybeSingle();
   if (error) throw error;
-  return data;
+  if (data) return data;
+
+  return insertExerciseConfiguration(userId, configuration);
 }
 
 export async function deleteExerciseConfiguration(userId, configurationId) {
@@ -1036,6 +1043,95 @@ export async function insertWorkoutTemplate(userId, template) {
         exercises: [],
       });
     }
+  }
+
+  return {
+    id: savedTemplate.id,
+    name: savedTemplate.name,
+    description: savedTemplate.description || '',
+    blocks: savedBlocks,
+  };
+}
+
+export async function updateWorkoutTemplate(userId, template) {
+  const client = requireSupabase();
+  const { data: savedTemplate, error: templateError } = await client
+    .from('workout_templates')
+    .update({
+      name: template.name.trim(),
+      description: template.description || '',
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', template.id)
+    .eq('user_id', userId)
+    .select('*')
+    .single();
+  if (templateError) throw templateError;
+
+  const { error: deleteBlocksError } = await client
+    .from('workout_blocks')
+    .delete()
+    .eq('template_id', template.id);
+  if (deleteBlocksError) throw deleteBlocksError;
+
+  const savedBlocks = [];
+  for (const block of template.blocks || []) {
+    const { data: savedBlock, error: blockError } = await client
+      .from('workout_blocks')
+      .insert({
+        template_id: template.id,
+        block_type: block.blockType,
+        position: block.position,
+        rounds: block.rounds || 1,
+        rest_between_exercises_seconds: block.restBetweenExercisesSeconds || 0,
+        rest_between_rounds_seconds: block.restBetweenRoundsSeconds || 0,
+        rest_between_blocks_seconds: block.restBetweenBlocksSeconds || 0,
+      })
+      .select('*')
+      .single();
+    if (blockError) throw blockError;
+
+    const savedExercises = block.exercises?.length
+      ? await client
+        .from('block_exercises')
+        .insert(block.exercises.map((exercise) => ({
+          block_id: savedBlock.id,
+          configuration_id: exercise.configurationId,
+          position: exercise.position,
+          target_sets: exercise.targetSets ?? null,
+          target_reps: exercise.targetReps ?? null,
+          target_time_seconds: exercise.targetTimeSeconds ?? null,
+          target_weight: exercise.targetWeight ?? null,
+          rest_between_sets_seconds: exercise.restBetweenSetsSeconds || 0,
+          notes: exercise.notes || '',
+        })))
+        .select('*')
+        .order('position', { ascending: true })
+      : { data: [], error: null };
+    if (savedExercises.error) throw savedExercises.error;
+
+    savedBlocks.push({
+      id: savedBlock.id,
+      templateId: savedBlock.template_id,
+      blockType: savedBlock.block_type,
+      position: savedBlock.position,
+      rounds: savedBlock.rounds,
+      restBetweenExercisesSeconds: savedBlock.rest_between_exercises_seconds,
+      restBetweenRoundsSeconds: savedBlock.rest_between_rounds_seconds,
+      restBetweenBlocksSeconds: savedBlock.rest_between_blocks_seconds,
+      exercises: (savedExercises.data || []).map((exercise) => ({
+        id: exercise.id,
+        blockId: exercise.block_id,
+        configurationId: exercise.configuration_id,
+        position: exercise.position,
+        targetSets: exercise.target_sets,
+        targetReps: exercise.target_reps,
+        targetTimeSeconds: exercise.target_time_seconds,
+        targetWeight: exercise.target_weight,
+        restBetweenSetsSeconds: exercise.rest_between_sets_seconds,
+        notes: exercise.notes,
+      })),
+    });
   }
 
   return {

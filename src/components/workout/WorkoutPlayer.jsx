@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BUILT_IN_EXERCISES } from '../../data/exercises';
 import { getTodayStr } from '../../storage';
-import { buildAutomaticName } from './ExerciseBuilder';
+import { buildAutomaticName } from '../../utils/exerciseConfiguration';
 import {
   insertPerformedSet,
   insertWorkout,

@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { getTodayStr } from '../storage';
 import { deleteRow, insertWorkout } from '../supabaseData';
 import { numberOrZero } from '../utils/format';
-import ExerciseBuilder from '../components/workout/ExerciseBuilder';
 import WorkoutBuilder from '../components/workout/WorkoutBuilder';
 import { confirmDelete } from '../utils/confirmDelete';
 
@@ -110,14 +109,6 @@ export default function WorkoutsScreen({ state, setState, showToast, cloud, onSt
 
       {mode === 'strength' && (
         <>
-          <div className="card">
-            <ExerciseBuilder
-              state={state}
-              setState={setState}
-              showToast={showToast}
-              cloud={cloud}
-            />
-          </div>
           <WorkoutBuilder
             state={state}
             setState={setState}

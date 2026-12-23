@@ -459,12 +459,14 @@ create table if not exists public.exercise_configurations (
   position text,
   execution text,
   custom_name text,
-  is_favorite boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint exercise_configurations_name_optional
     check (custom_name is null or btrim(custom_name) <> '')
 );
+
+alter table public.exercise_configurations
+  drop column if exists is_favorite;
 
 create table if not exists public.workout_templates (
   id uuid primary key default gen_random_uuid(),
