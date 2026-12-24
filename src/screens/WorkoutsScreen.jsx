@@ -34,6 +34,30 @@ export default function WorkoutsScreen({ state, setState, showToast, cloud, onSt
     );
   };
 
+  const copyWorkoutText = async (workout) => {
+    const text = [
+      'סיכום אימון',
+      `שם האימון: ${workout.name}`,
+      `תאריך: ${formatRecentWorkoutDate(workout.date)}`,
+      workout.notes,
+    ].filter(Boolean).join('\n');
+
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('טקסט האימון הועתק!', 'success');
+    } catch {
+      const textArea = document.createElement('textarea');
+      textArea.value = text;
+      textArea.style.position = 'fixed';
+      textArea.style.opacity = '0';
+      document.body.appendChild(textArea);
+      textArea.select();
+      const copied = document.execCommand('copy');
+      document.body.removeChild(textArea);
+      showToast(copied ? 'טקסט האימון הועתק!' : 'ההעתקה נכשלה', copied ? 'success' : 'error');
+    }
+  };
+
   const addCardio = async () => {
     const distance = numberOrZero(cardio.distance);
     const duration = numberOrZero(cardio.duration);
@@ -227,6 +251,15 @@ export default function WorkoutsScreen({ state, setState, showToast, cloud, onSt
                   title={expandedWorkouts.includes(workout.id) ? 'הסתר פירוט' : 'הרחב פירוט'}
                 >
                   {expandedWorkouts.includes(workout.id) ? '▲' : '▼'}
+                </button>
+                <button
+                  type="button"
+                  className="recent-workout-copy"
+                  onClick={() => copyWorkoutText(workout)}
+                  title="העתק טקסט האימון"
+                  aria-label="העתק טקסט האימון"
+                >
+                  ⧉
                 </button>
                 <button type="button" className="btn-icon-del" onClick={() => deleteWorkout(workout)} title="מחק">✕</button>
               </div>

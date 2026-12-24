@@ -30,6 +30,8 @@ export default function WorkoutPlayer({
   const [executionTimerSeconds, setExecutionTimerSeconds] = useState(0);
   const [executionTimerRunning, setExecutionTimerRunning] = useState(false);
   const [performedThisSession, setPerformedThisSession] = useState([]);
+  const [feedbackMode, setFeedbackMode] = useState(false);
+  const [finalFeedback, setFinalFeedback] = useState('');
   const [summaryMode, setSummaryMode] = useState(false);
   const [savedToRecent, setSavedToRecent] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -259,8 +261,12 @@ export default function WorkoutPlayer({
     const isTimeBased = isTimeBasedExercise(current.configuration, current.baseExercise);
     const exerciseName = getConfigurationName(current.configuration, current.baseExercise);
     const completedAt = new Date().toISOString();
+    const category = current.configuration?.isCustom
+      ? current.configuration.customCategory
+      : current.baseExercise?.category;
     const result = {
       exerciseName,
+      category: category || null,
       weight: actual.weight === '' ? null : Number(actual.weight),
       reps: isTimeBased || actual.reps === '' ? null : Number(actual.reps),
       time: actual.time === '' ? null : Number(actual.time),
@@ -332,7 +338,7 @@ export default function WorkoutPlayer({
         console.error('Workout session completion failed:', error);
       }
       setSession((previous) => ({ ...previous, endedAt, status: 'completed' }));
-      setSummaryMode(true);
+      setFeedbackMode(true);
       showToast('האימון הושלם!', 'success');
     }
   };
@@ -366,6 +372,13 @@ export default function WorkoutPlayer({
       if (item.difficulty != null) details.push(`רמת קושי ${item.difficulty}/5`);
       return details.join(' · ');
     }).join('\n');
+    const recentNotes = [
+      'פירוט האימון:',
+      summaryDetails,
+      ...(finalFeedback.trim()
+        ? ['', 'משוב האימון:', finalFeedback.trim()]
+        : []),
+    ].join('\n');
 
     const entry = {
       id: Date.now().toString(),
@@ -380,7 +393,7 @@ export default function WorkoutPlayer({
       reps: totalReps,
       distance: '',
       duration: '',
-      notes: summaryDetails,
+      notes: recentNotes,
       baseExerciseId: null,
       configurationId: null,
       configurationSnapshot: null,
@@ -404,14 +417,6 @@ export default function WorkoutPlayer({
   };
 
   const buildWorkoutSummaryText = () => {
-    const exerciseSections = new Map();
-    performedThisSession.forEach((item) => {
-      if (!exerciseSections.has(item.exerciseName)) {
-        exerciseSections.set(item.exerciseName, []);
-      }
-      exerciseSections.get(item.exerciseName).push(item);
-    });
-
     const formatWorkoutDate = (isoString) => {
       if (!isoString) return '';
       const date = new Date(isoString);
@@ -450,6 +455,19 @@ export default function WorkoutPlayer({
     const averageDifficulty = difficultyRatings.length
       ? (difficultyRatings.reduce((sum, difficulty) => sum + difficulty, 0) / difficultyRatings.length).toFixed(2)
       : null;
+    const exerciseCount = new Set(
+      performedThisSession.map((item) => item.exerciseName),
+    ).size;
+    const muscleGroups = Array.from(new Set(
+      performedThisSession
+        .map((item) => item.category)
+        .filter(Boolean),
+    ));
+    const setCount = performedThisSession.length;
+    const repCount = performedThisSession.reduce(
+      (sum, item) => sum + (item.reps || 0),
+      0,
+    );
     const todayParts = getTodayStr().split('-');
     const fallbackDate = todayParts.length === 3
       ? `${todayParts[2]}.${todayParts[1]}.${todayParts[0]}`
@@ -462,23 +480,15 @@ export default function WorkoutPlayer({
       `שעת התחלה: ${formatWorkoutTime(startedAt)}`,
       `שעת סיום: ${formatWorkoutTime(endedAt)}`,
       `משך זמן האימון: ${formatWorkoutDuration(startedAt, endedAt)}`,
+      `תרגילים שבוצעו: ${exerciseCount}`,
+      `קבוצות שרירים: ${muscleGroups.length ? muscleGroups.join(', ') : 'לא צוינו'}`,
+      `סטים שבוצעו: ${setCount}`,
+      `חזרות: ${repCount}`,
       `רמת קושי משוקללת של האימון: ${averageDifficulty ?? 'לא דורג'}`,
       '',
+      'משוב:',
+      finalFeedback.trim() || 'לא נכתב משוב',
     ];
-
-    exerciseSections.forEach((results, exerciseName) => {
-      lines.push(exerciseName);
-      results.forEach((item, index) => {
-        const values = [];
-        if (item.weight != null) values.push(`משקל ${item.weight} ק"ג`);
-        if (item.reps != null) values.push(`${item.reps} חזרות`);
-        if (item.time != null) values.push(`${item.time} שניות`);
-        if (item.notes) values.push(`הערה: ${item.notes}`);
-        if (item.difficulty != null) values.push(`רמת קושי ${item.difficulty}/5`);
-        lines.push(`- סט ${index + 1}: ${values.join(', ') || 'בוצע'}`);
-      });
-      lines.push('');
-    });
 
     return lines.join('\n').trim();
   };
@@ -500,6 +510,40 @@ export default function WorkoutPlayer({
       showToast(copied ? 'סיכום האימון הועתק ללוח!' : 'ההעתקה נכשלה', copied ? 'success' : 'error');
     }
   };
+
+  if (feedbackMode) {
+    return (
+      <section className="tab-panel active workout-execution-screen">
+        <div className="card">
+          <div className="card-header">
+            <h2 className="card-title">משוב על האימון</h2>
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="finalWorkoutFeedback">
+              תאר במשפט אחד את האימון שלך היום. מה היה ההישג המשמעותי ביותר עבורך?
+            </label>
+            <textarea
+              id="finalWorkoutFeedback"
+              className="textarea"
+              value={finalFeedback}
+              onChange={(event) => setFinalFeedback(event.target.value)}
+              placeholder="כתוב את המשוב שלך כאן"
+            />
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary btn-block"
+            onClick={() => {
+              setFeedbackMode(false);
+              setSummaryMode(true);
+            }}
+          >
+            הצג סיכום
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   if (summaryMode) {
     const summaryText = buildWorkoutSummaryText();
