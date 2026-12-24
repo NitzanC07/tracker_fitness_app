@@ -159,7 +159,7 @@ export const BUILT_IN_EXERCISES = [
   },
   {
     id: 'builtin-leg-extension',
-    name: 'הרחקת רגליים',
+    name: 'מרחיקי הירך',
     category: 'רגליים',
     secondaryMuscles: [],
     movementPattern: 'דחיפה בפלג גוף תחתון',
