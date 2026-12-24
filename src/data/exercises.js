@@ -15,7 +15,7 @@ export const EXERCISE_CATEGORIES = [
   'זרועות',
   'כתפיים',
   'ליבה',
-  'שיווי משקל וקואורדינציה',
+  'קואורדינציה ושיווי משקל',
 ];
 
 export const EXERCISE_ATTRIBUTE_OPTIONS = {

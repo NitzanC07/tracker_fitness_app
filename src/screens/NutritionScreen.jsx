@@ -120,8 +120,8 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
     setQuickMeal({ name: '', cal: '', prot: '', carbs: '', fat: '', fiber: '' });
   };
 
-  const deleteMeal = (meal) => {
-    if (!confirmDelete(meal.name || 'הארוחה')) return;
+  const deleteMeal = async (meal) => {
+    if (!(await confirmDelete(meal.name || 'הארוחה'))) return;
     const id = meal.id;
     setState((prev) => ({ ...prev, nutrition: prev.nutrition.filter((item) => item.id !== id) }));
     deleteRow('nutrition_entries', id, cloud.userId).catch((error) => {
@@ -162,7 +162,7 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
   };
 
   const deleteWater = async (entry) => {
-    if (!confirmDelete(`רשומת המים של ${entry.amountMl} מ״ל`)) return;
+    if (!(await confirmDelete(`רשומת המים של ${entry.amountMl} מ״ל`))) return;
     const entryId = entry.id;
     setState((prev) => ({
       ...prev,
@@ -186,7 +186,7 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
     );
 
     if (existing) {
-      if (!confirmDelete(`סימון הנטילה של ${item.name}`)) return;
+      if (!(await confirmDelete(`סימון הנטילה של ${item.name}`))) return;
       setState((prev) => ({
         ...prev,
         medicationIntakes: (prev.medicationIntakes || []).filter((intake) =>
@@ -307,8 +307,8 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
     fiber: 0,
   });
 
-  const removeCompositeItem = (item) => {
-    if (!confirmDelete(item.name || 'המאכל')) return;
+  const removeCompositeItem = async (item) => {
+    if (!(await confirmDelete(item.name || 'המאכל'))) return;
     const id = item.id;
     setCompositeItems((prev) => prev.filter((item) => item.id !== id));
   };
@@ -427,7 +427,7 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
   };
 
   const deleteTemplate = async (template) => {
-    if (!confirmDelete(template.name || 'הארוחה הקבועה')) return;
+    if (!(await confirmDelete(template.name || 'הארוחה הקבועה'))) return;
     const templateId = template.id;
     setState((prev) => ({
       ...prev,
@@ -480,8 +480,8 @@ export default function NutritionScreen({ state, setState, showToast, cloud }) {
     }));
   };
 
-  const removeTemplateDraftItem = (item) => {
-    if (!confirmDelete(item.name || 'המאכל')) return;
+  const removeTemplateDraftItem = async (item) => {
+    if (!(await confirmDelete(item.name || 'המאכל'))) return;
     const itemId = item.id;
     setTemplateDraft((prev) => ({
       ...prev,

@@ -74,7 +74,7 @@ export default function WorkoutPlayer({
 
   useEffect(() => {
     if (!current) return;
-    const isTimeBased = current.baseExercise?.measurementType === 'time';
+    const isTimeBased = isTimeBasedExercise(current.configuration, current.baseExercise);
     const targetSeconds = current.exercise.targetTimeSeconds || 60;
     setExecutionTimerSeconds(isTimeBased ? targetSeconds : 0);
     setExecutionTimerRunning(false);
@@ -111,7 +111,7 @@ export default function WorkoutPlayer({
         if (previous <= 1) {
           setExecutionTimerRunning(false);
           if (current) {
-            const targetSeconds = current.baseExercise?.measurementType === 'time'
+            const targetSeconds = isTimeBasedExercise(current.configuration, current.baseExercise)
               ? (current.exercise.targetTimeSeconds || 60)
               : 0;
             setActual((actualPrevious) => ({
@@ -122,7 +122,7 @@ export default function WorkoutPlayer({
           return 0;
         }
         if (current) {
-          const targetSeconds = current.baseExercise?.measurementType === 'time'
+          const targetSeconds = isTimeBasedExercise(current.configuration, current.baseExercise)
             ? (current.exercise.targetTimeSeconds || 60)
             : 0;
           setActual((actualPrevious) => ({
@@ -194,10 +194,16 @@ export default function WorkoutPlayer({
 
   const getConfigurationName = (configuration, baseExercise) => {
     if (!configuration) return baseExercise?.name || 'תרגיל';
+    if (configuration.isCustom) return configuration.customName?.trim() || 'תרגיל מותאם';
     return configuration.customName?.trim() ||
       buildAutomaticName(baseExercise, configuration) ||
       'תרגיל';
   };
+
+  const isTimeBasedExercise = (configuration, baseExercise) =>
+    configuration?.isCustom
+      ? configuration.measurementType === 'time'
+      : baseExercise?.measurementType === 'time';
 
   const advancePosition = () => {
     if (!template || !current) return true;
@@ -250,7 +256,7 @@ export default function WorkoutPlayer({
 
   const completeSet = async () => {
     if (!session || !current) return;
-    const isTimeBased = current.baseExercise?.measurementType === 'time';
+    const isTimeBased = isTimeBasedExercise(current.configuration, current.baseExercise);
     const exerciseName = getConfigurationName(current.configuration, current.baseExercise);
     const completedAt = new Date().toISOString();
     const result = {
@@ -532,7 +538,7 @@ export default function WorkoutPlayer({
     );
   }
 
-  const isTimeBased = current.baseExercise?.measurementType === 'time';
+  const isTimeBased = isTimeBasedExercise(current.configuration, current.baseExercise);
   const effectiveTargetTime = isTimeBased
     ? (current.exercise.targetTimeSeconds || 60)
     : current.exercise.targetTimeSeconds;
@@ -569,7 +575,7 @@ export default function WorkoutPlayer({
               {current.exercise.targetSets != null && (
                 <span>{current.exercise.targetSets} סטים</span>
               )}
-              {current.baseExercise?.measurementType !== 'time' && current.exercise.targetReps != null && current.exercise.targetReps > 0 && (
+              {!isTimeBasedExercise(current.configuration, current.baseExercise) && current.exercise.targetReps != null && current.exercise.targetReps > 0 && (
                 <span>{current.exercise.targetReps} חזרות</span>
               )}
               {effectiveTargetTime != null && effectiveTargetTime > 0 && (
@@ -639,7 +645,7 @@ export default function WorkoutPlayer({
                 </div>
               )}
               <div className="workout-actual-grid form-group">
-                {current.baseExercise?.measurementType !== 'time' && ((!current.exercise.targetReps && !current.exercise.targetTimeSeconds) || current.exercise.targetWeight != null) ? (
+                {!isTimeBasedExercise(current.configuration, current.baseExercise) && ((!current.exercise.targetReps && !current.exercise.targetTimeSeconds) || current.exercise.targetWeight != null) ? (
                   <div>
                     <label className="form-label" htmlFor="actualWeight">משקל בפועל (ק״ג)</label>
                     <input id="actualWeight" type="number" min="0" step="0.5" className="input input-center" value={actual.weight} onChange={(event) => setActual((previous) => ({ ...previous, weight: event.target.value }))} />

@@ -75,8 +75,8 @@ export default function WorkoutsScreen({ state, setState, showToast, cloud, onSt
     }
   };
 
-  const deleteWorkout = (workout) => {
-    if (!confirmDelete(workout.name || 'האימון')) return;
+  const deleteWorkout = async (workout) => {
+    if (!(await confirmDelete(workout.name || 'האימון'))) return;
     const id = workout.id;
     setState((prev) => ({ ...prev, workouts: prev.workouts.filter((item) => item.id !== id) }));
     deleteRow('workouts', id, cloud.userId).catch((error) => {

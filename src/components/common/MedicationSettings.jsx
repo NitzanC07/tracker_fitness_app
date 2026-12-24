@@ -134,7 +134,7 @@ export default function MedicationSettings({ state, setState, showToast, cloud }
   };
 
   const removeItem = async (item) => {
-    if (!confirmDelete(item.name || 'הפריט')) return;
+    if (!(await confirmDelete(item.name || 'הפריט'))) return;
     try {
       await deleteMedicationItem(cloud.userId, item.id);
       setState((prev) => ({

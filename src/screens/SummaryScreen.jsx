@@ -36,8 +36,8 @@ export default function SummaryScreen({ state, setState, showToast, cloud }) {
     }
   };
 
-  const deleteWeight = (item) => {
-    if (!confirmDelete(`שקילה של ${item.weight} ק״ג`)) return;
+  const deleteWeight = async (item) => {
+    if (!(await confirmDelete(`שקילה של ${item.weight} ק״ג`))) return;
     const id = item.id;
     setState((prev) => ({ ...prev, weights: prev.weights.filter((item) => item.id !== id) }));
     deleteRow('weight_entries', id, cloud.userId).catch((error) => {

@@ -288,6 +288,9 @@ export async function loadCloudState(userId) {
       position: item.position || '',
       execution: item.execution || '',
       customName: item.custom_name || '',
+      isCustom: item.is_custom || false,
+      customCategory: item.custom_category || '',
+      measurementType: item.measurement_type || 'reps',
     })),
     workoutTemplates: (workoutTemplatesResult.data || []).map((item) => ({
       id: item.id,
@@ -906,6 +909,9 @@ export async function insertExerciseConfiguration(userId, configuration) {
       position: configuration.position || null,
       execution: configuration.execution || null,
       custom_name: configuration.customName || null,
+      is_custom: configuration.isCustom || false,
+      custom_category: configuration.customCategory || null,
+      measurement_type: configuration.measurementType || 'reps',
     })
     .select('*')
     .single();
@@ -919,7 +925,17 @@ export async function findOrCreateExerciseConfiguration(userId, configuration) {
     .from('exercise_configurations')
     .select('*')
     .eq('user_id', userId)
-    .eq('base_exercise_id', configuration.baseExerciseId);
+    .eq('is_custom', configuration.isCustom || false);
+
+  if (configuration.isCustom) {
+    query = query
+      .is('base_exercise_id', null)
+      .eq('custom_name', configuration.customName)
+      .eq('custom_category', configuration.customCategory)
+      .eq('measurement_type', configuration.measurementType || 'reps');
+  } else {
+    query = query.eq('base_exercise_id', configuration.baseExerciseId);
+  }
 
   for (const [column, value] of [
     ['equipment', configuration.equipment || null],

@@ -1215,6 +1215,58 @@ body.workout-active {
   gap: 8px;
 }
 
+.workout-exercise-catalog {
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.workout-exercise-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--text);
+  padding: 9px 10px;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: right;
+}
+
+.workout-exercise-option.active {
+  border-color: var(--primary);
+  background: var(--primary-light);
+}
+
+.workout-exercise-option-name {
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.workout-exercise-option-meta {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.workout-category-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.workout-category-options .pill-btn {
+  flex: none;
+  min-width: 0;
+  padding: 7px 8px;
+  font-size: 0.76rem;
+}
+
 .workout-save-for-reuse {
   display: flex;
   align-items: center;
@@ -1707,6 +1759,99 @@ body.workout-active {
 
 .toast.error {
   background: var(--danger);
+}
+
+.confirm-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.42);
+}
+
+.confirm-dialog-backdrop.open {
+  animation: confirm-fade-in 180ms ease-out both;
+}
+
+.confirm-dialog-backdrop.closing {
+  animation: confirm-fade-out 180ms ease-in both;
+}
+
+.confirm-dialog-backdrop.open .confirm-dialog {
+  animation: confirm-dialog-in 180ms ease-out both;
+}
+
+.confirm-dialog-backdrop.closing .confirm-dialog {
+  animation: confirm-dialog-out 180ms ease-in both;
+}
+
+@keyframes confirm-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes confirm-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes confirm-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes confirm-dialog-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+
+.confirm-dialog {
+  width: min(420px, 100%);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22);
+  padding: 18px;
+  direction: rtl;
+}
+
+.confirm-dialog-title {
+  margin: 0 0 8px;
+  font-size: 1.05rem;
+  color: var(--text);
+}
+
+.confirm-dialog-message {
+  margin: 0 0 16px;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+.confirm-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.btn-danger {
+  border: 1px solid #dc2626;
+  background: #dc2626;
+  color: #fff;
 }
 
 .checkbox-row {

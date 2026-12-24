@@ -452,21 +452,56 @@ create table if not exists public.base_exercises (
 create table if not exists public.exercise_configurations (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  base_exercise_id text not null references public.base_exercises(id),
+  base_exercise_id text references public.base_exercises(id),
   equipment text,
   base text,
   grip text,
   position text,
   execution text,
   custom_name text,
+  is_custom boolean not null default false,
+  custom_category text,
+  measurement_type text not null default 'reps',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint exercise_configurations_name_optional
-    check (custom_name is null or btrim(custom_name) <> '')
+    check (custom_name is null or btrim(custom_name) <> ''),
+  constraint exercise_configurations_custom_fields
+    check (
+      (is_custom = false and base_exercise_id is not null)
+      or
+      (is_custom = true and btrim(coalesce(custom_name, '')) <> '' and base_exercise_id is null)
+    ),
+  constraint exercise_configurations_measurement_type
+    check (measurement_type in ('reps', 'time'))
 );
 
 alter table public.exercise_configurations
   drop column if exists is_favorite;
+
+alter table public.exercise_configurations
+  alter column base_exercise_id drop not null;
+
+alter table public.exercise_configurations
+  add column if not exists is_custom boolean not null default false,
+  add column if not exists custom_category text,
+  add column if not exists measurement_type text not null default 'reps';
+
+alter table public.exercise_configurations
+  drop constraint if exists exercise_configurations_custom_fields;
+alter table public.exercise_configurations
+  add constraint exercise_configurations_custom_fields
+    check (
+      (is_custom = false and base_exercise_id is not null)
+      or
+      (is_custom = true and btrim(coalesce(custom_name, '')) <> '' and base_exercise_id is null)
+    );
+
+alter table public.exercise_configurations
+  drop constraint if exists exercise_configurations_measurement_type;
+alter table public.exercise_configurations
+  add constraint exercise_configurations_measurement_type
+    check (measurement_type in ('reps', 'time'));
 
 create table if not exists public.workout_templates (
   id uuid primary key default gen_random_uuid(),
@@ -705,6 +740,15 @@ create unique index exercise_configurations_unique_variant_idx
     coalesce(position, ''),
     coalesce(execution, '')
   );
+
+create unique index if not exists exercise_configurations_unique_custom_idx
+  on public.exercise_configurations (
+    user_id,
+    custom_name,
+    coalesce(custom_category, ''),
+    measurement_type
+  )
+  where is_custom = true;
 
 grant select on public.base_exercises to authenticated;
 grant select, insert, update, delete on public.exercise_configurations to authenticated;

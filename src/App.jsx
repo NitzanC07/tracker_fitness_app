@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import LoginScreen from './components/auth/LoginScreen';
+import ConfirmDeleteDialog from './components/common/ConfirmDeleteDialog';
 import Toast from './components/common/Toast';
 import AppHeader from './components/layout/AppHeader';
 import BottomNavigation from './components/layout/BottomNavigation';
@@ -140,6 +141,7 @@ export default function App() {
     <>
       {!activeWorkoutTemplateId && <AppHeader settings={state.settings} onLogout={logout} />}
       <Toast toast={toast} />
+      <ConfirmDeleteDialog />
 
       <main className={activeWorkoutTemplateId ? 'container workout-container' : 'container'}>
         {activeWorkoutTemplateId ? (

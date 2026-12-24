@@ -1,2 +1,6 @@
 export const confirmDelete = (itemName) =>
-  window.confirm(`האם אתה בטוח שברצונך למחוק את ${itemName}?`);
+  new Promise((resolve) => {
+    window.dispatchEvent(new CustomEvent('confirm-delete-request', {
+      detail: { itemName, resolve },
+    }));
+  });
